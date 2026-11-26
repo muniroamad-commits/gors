@@ -61,6 +61,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
 <script src="js/firebase-config.js"></script>
 <script src="js/store.js"></script>
 <script>
@@ -146,7 +147,7 @@ function render(ind0, values) {
         ${(v.province || v.district) ? ` · <span class="small-note">${[v.province, v.district].filter(Boolean).join(', ')}</span>` : ''}
       </div>
       ${v.note ? `<div class="tl-note">${escapeHtml(v.note)}</div>` : ''}
-      ${(v.evidence || []).map(e => `<div class="tl-note"><a href="${e.dataUrl}" download="${escapeHtml(e.name)}" class="btn btn-secondary btn-sm">📎 ${escapeHtml(e.name)}</a></div>`).join('')}
+      ${(v.evidence || []).map(e => `<div class="tl-note"><a href="${e.url || e.dataUrl}" target="_blank" rel="noopener" ${e.dataUrl ? `download="${escapeHtml(e.name)}"` : ''} class="btn btn-secondary btn-sm">📎 ${escapeHtml(e.name)}</a></div>`).join('')}
       <div class="tl-date">${'Submetido por'} ${escapeHtml(v.submitted_by)} · ${formatDate(v.submitted_at)}</div>
       ${v.reviewed_by ? `<div class="tl-date">${'Revisto por'} ${escapeHtml(v.reviewed_by)} · ${formatDate(v.reviewed_at)}${v.review_note ? ' · ' + escapeHtml(v.review_note) : ''}</div>` : ''}
       ${(currentAdmin.role === 'admin' && v.status === 'submetido') ? `
@@ -225,7 +226,7 @@ function render(ind0, values) {
       <div class="field">
         <label for="val-evidence">${'Anexar evidência'} <span class="required">*</span></label>
         <input type="file" id="val-evidence" accept=".jpg,.jpeg,.png,.webp,.pdf" style="padding:8px;" required>
-        <div class="hint">${'Até 350KB por ficheiro, no máximo 2 ficheiros.'}</div>
+        <div class="hint">${'Até 25MB por ficheiro, no máximo 2 ficheiros.'}</div>
       </div>
       <button type="button" class="btn btn-primary btn-block" id="submit-value-btn">${'Submeter para aprovação'}</button>
     </div>
@@ -521,9 +522,9 @@ function wireEvents(ind) {
           province: provinceEl ? provinceEl.value : null,
           district: districtEl ? districtEl.value : null,
           note: noteValue,
-        }, fileList);
+        }, fileList, pct => { submitBtn.textContent = `A enviar… ${pct}%`; });
         if (result.skipped && result.skipped.length) {
-          alert(en ? `The file "${result.skipped.join(', ')}" was not attached because it exceeds 350KB.` : `O ficheiro "${result.skipped.join(', ')}" não foi anexado por exceder 350KB.`);
+          alert(en ? `The file "${result.skipped.join(', ')}" was not attached because it exceeds 25MB.` : `O ficheiro "${result.skipped.join(', ')}" não foi anexado por exceder 25MB.`);
         }
         loadIndicator();
       } catch (err) {

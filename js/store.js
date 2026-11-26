@@ -620,29 +620,37 @@ const ME = (() => {
 
   // ---------- Anexos (evidência de cada submissão) ----------
   const MAX_FILES = 2;
-  // 350KB por ficheiro (2 ficheiros = até 700KB no total) é o máximo
-  // seguro dentro do limite rígido de 1MB por registo do Firestore — os
-  // ficheiros ficam em base64 (que ocupa ~33% mais espaço) directamente
-  // dentro do registo, e sobra margem para os outros campos (notas,
-  // nome do indicador, etc.). Não subir mais este valor sem mudar a
-  // forma como os ficheiros são guardados (ver README).
-  const MAX_FILE_BYTES = 350 * 1024;
+  // Os ficheiros vão para o Firebase Storage (até 25MB cada); no Firestore
+  // fica só { name, type, size, path, url }. Evidências antigas (base64 em
+  // "dataUrl") continuam a abrir normalmente.
+  const MAX_FILE_BYTES = 25 * 1024 * 1024;
 
-  function filesToEvidence(fileList) {
+  async function filesToEvidence(fileList, valueId, onProgress) {
     const files = Array.from(fileList || []).slice(0, MAX_FILES);
     const tooBig = files.filter(f => f.size > MAX_FILE_BYTES);
     const usable = files.filter(f => f.size <= MAX_FILE_BYTES);
-    const readers = usable.map(file => new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve({ name: file.name, type: file.type, size: file.size, dataUrl: reader.result });
-      reader.onerror = reject;
-      reader.readAsDataURL(file);
-    }));
-    return Promise.all(readers).then(evidence => ({ evidence, skipped: tooBig.map(f => f.name) }));
+    const totalBytes = usable.reduce((a, f) => a + f.size, 0) || 1;
+    const sent = usable.map(() => 0);
+    const report = () => { if (onProgress) onProgress(Math.round(sent.reduce((a, b) => a + b, 0) / totalBytes * 100)); };
+    const evidence = await Promise.all(usable.map((file, i) => new Promise((resolve, reject) => {
+      const safeName = file.name.replace(/[^\w.\-]+/g, '_');
+      const path = `evidence/${valueId}/${Date.now()}-${i}-${safeName}`;
+      const task = storage.ref(path).put(file, { contentType: file.type || 'application/octet-stream' });
+      task.on('state_changed',
+        snap => { sent[i] = snap.bytesTransferred; report(); },
+        reject,
+        async () => {
+          try {
+            const url = await task.snapshot.ref.getDownloadURL();
+            resolve({ name: file.name, type: file.type, size: file.size, path, url });
+          } catch (e) { reject(e); }
+        });
+    })));
+    return { evidence, skipped: tooBig.map(f => f.name) };
   }
 
   // ---------- Submissão e aprovação de valores ----------
-  async function submitValue(payload, fileList) {
+  async function submitValue(payload, fileList, onProgress) {
     const admin = getCurrentAdminSync();
     if (!admin || admin.noProfile) throw new Error('A tua conta não tem permissões configuradas.');
     if (admin.role === 'readonly') throw new Error('A tua conta tem acesso apenas de leitura.');
@@ -673,7 +681,9 @@ const ME = (() => {
       if (missingStatus.length) throw new Error(`Preenche a desagregação por estatuto: ${missingStatus.join(', ')}.`);
     }
 
-    const { evidence, skipped } = await filesToEvidence(fileList);
+    const ref = db.collection(VALUES).doc();
+    const { evidence, skipped } = await filesToEvidence(fileList, ref.id, onProgress);
+    if (!evidence.length) throw new Error('Nenhum ficheiro válido: cada ficheiro pode ter no máximo 25MB.');
     const timestamp = nowIso();
 
     const doc = {
@@ -697,7 +707,7 @@ const ME = (() => {
       review_note: null,
     };
 
-    const ref = await db.collection(VALUES).add(doc);
+    await ref.set(doc);
 
     // Notificação por email aos Administradores geral — usa a extensão
     // oficial do Firebase "Trigger Email" (ver README, secção

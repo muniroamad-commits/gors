@@ -949,3 +949,12 @@ está tudo de novo, actualizado, para não haver dúvidas.
 
 Recalculei o espaço com precisão: mesmo com o logótipo maior, ainda cabe
 tudo numa só página (sobra ~25pt de margem).
+
+## Evidências até 25MB (Firebase Storage)
+
+As evidências passam a ser guardadas no **Firebase Storage** (pasta
+`evidence/<id-do-valor>/`), com limite de **25MB por ficheiro** e 2 ficheiros
+por submissão. No Firestore fica só `{name,type,size,path,url}`. Evidências
+antigas (base64, até 350KB) continuam a abrir. Regras do Storage em
+`storage.rules` (só utilizadores com sessão; não alteram as do Firestore).
+Durante o envio o botão mostra a percentagem.

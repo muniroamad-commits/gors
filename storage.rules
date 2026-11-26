@@ -1,0 +1,11 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Evidências do GORS: só utilizadores com sessão iniciada, máx. 25MB.
+    match /evidence/{allPaths=**} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null
+                    && request.resource.size < 25 * 1024 * 1024;
+    }
+  }
+}
