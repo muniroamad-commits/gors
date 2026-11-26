@@ -649,6 +649,41 @@ const ME = (() => {
     return { evidence, skipped: tooBig.map(f => f.name) };
   }
 
+  // ---------- E-mails de notificação (extensão "Trigger Email") ----------
+  function escHtml(v) {
+    return String(v == null ? '' : v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  }
+  function appBaseUrl() {
+    return `${window.location.origin}${window.location.pathname.replace(/[^/]*$/, '')}`;
+  }
+  // Modelo visual único (cores da plataforma). rows = [[etiqueta, valor], ...]
+  function emailTemplate({ title, intro, rows = [], note, ctaLabel, ctaUrl, accent = '#9D212B' }) {
+    const rowsHtml = rows.map(([k, v]) => `
+      <tr>
+        <td style="padding:8px 0;color:#5B6672;font-size:13px;width:150px;vertical-align:top;">${escHtml(k)}</td>
+        <td style="padding:8px 0;color:#182430;font-size:14px;font-weight:600;vertical-align:top;">${escHtml(v)}</td>
+      </tr>`).join('');
+    return `<!DOCTYPE html><html><body style="margin:0;padding:0;background:#FAF8F3;font-family:Arial,Helvetica,sans-serif;">
+<table width="100%" cellpadding="0" cellspacing="0" style="background:#FAF8F3;padding:24px 12px;"><tr><td align="center">
+  <table width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#ffffff;border:1px solid #E3D6D2;border-radius:12px;overflow:hidden;">
+    <tr><td style="background:#9D212B;padding:16px 24px;color:#ffffff;font-size:15px;font-weight:700;">GORS – MOZCOMMUNITY</td></tr>
+    <tr><td style="padding:24px;">
+      <h2 style="margin:0 0 12px;font-size:19px;color:${accent};">${escHtml(title)}</h2>
+      <p style="margin:0 0 16px;font-size:14px;line-height:1.5;color:#182430;">${escHtml(intro)}</p>
+      <table width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #E3D6D2;border-bottom:1px solid #E3D6D2;margin-bottom:18px;">${rowsHtml}</table>
+      ${note ? `<p style="margin:0 0 18px;padding:12px 14px;background:#FDF0DC;border-radius:8px;font-size:13px;line-height:1.5;color:#182430;"><strong>Nota:</strong> ${escHtml(note)}</p>` : ''}
+      ${ctaUrl ? `<a href="${escHtml(ctaUrl)}" style="display:inline-block;background:#9D212B;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:11px 22px;border-radius:8px;">${escHtml(ctaLabel || 'Abrir na plataforma')}</a>` : ''}
+    </td></tr>
+    <tr><td style="padding:14px 24px;background:#FAF8F3;color:#5B6672;font-size:11px;">ADIN · Projecto MozComunidades. Mensagem automática, não responda a este e-mail.</td></tr>
+  </table>
+</td></tr></table></body></html>`;
+  }
+  async function sendMail(to, subject, html) {
+    const list = (Array.isArray(to) ? to : [to]).filter(Boolean);
+    if (!list.length) return;
+    await db.collection('mail').add({ to: list, message: { subject, html } });
+  }
+
   // ---------- Submissão e aprovação de valores ----------
   async function submitValue(payload, fileList, onProgress) {
     const admin = getCurrentAdminSync();
@@ -701,6 +736,7 @@ const ME = (() => {
       status: 'submetido', // submetido | aprovado | rejeitado
       submitted_by: admin.name,
       submitted_by_uid: admin.uid,
+      submitted_by_email: admin.email || null,
       submitted_at: timestamp,
       reviewed_by: null,
       reviewed_at: null,
@@ -717,22 +753,20 @@ const ME = (() => {
       const adminsSnap = await db.collection(ADMINS).where('role', '==', 'admin').get();
       const adminEmails = adminsSnap.docs.map(d => d.data().email).filter(Boolean);
       if (adminEmails.length) {
-        const link = `${window.location.origin}${window.location.pathname.replace(/[^/]*$/, '')}indicador.html?id=${encodeURIComponent(payload.indicator_id)}`;
-        await db.collection('mail').add({
-          to: adminEmails,
-          message: {
-            subject: `Novo valor a aguardar aprovação — ${indicator.name}`,
-            html: `
-              <p>Foi submetido um novo valor que aguarda a tua aprovação.</p>
-              <p><strong>Indicador:</strong> ${indicator.name}</p>
-              <p><strong>Período:</strong> ${payload.period}</p>
-              <p><strong>Valor submetido:</strong> ${payload.value}</p>
-              <p><strong>Submetido por:</strong> ${admin.name} (${admin.email})</p>
-              <p><strong>Resumo do processo:</strong> ${payload.note}</p>
-              <p><a href="${link}">Ver detalhes, histórico e evidência na plataforma</a></p>
-            `,
-          },
-        });
+        await sendMail(adminEmails, `Novo valor a aguardar aprovação — ${indicator.name}`, emailTemplate({
+          title: 'Novo valor a aguardar aprovação',
+          intro: 'Foi submetido um novo valor que aguarda a sua decisão.',
+          rows: [
+            ['Indicador', indicator.name],
+            ['Período', payload.period],
+            ['Valor', payload.value],
+            ['Local', [payload.province, payload.district].filter(Boolean).join(' / ') || '—'],
+            ['Submetido por', `${admin.name}${admin.email ? ' (' + admin.email + ')' : ''}`],
+          ],
+          note: payload.note,
+          ctaLabel: 'Rever e aprovar',
+          ctaUrl: `${appBaseUrl()}indicador.html?id=${encodeURIComponent(payload.indicator_id)}`,
+        }));
       }
     } catch (err) {
       console.warn('Não foi possível preparar a notificação por email:', err.message);
@@ -876,6 +910,31 @@ const ME = (() => {
       review_note: review_note || null,
     });
 
+    // E-mail ao autor da submissão com o resultado da revisão.
+    try {
+      let to = record.submitted_by_email;
+      if (!to && record.submitted_by_uid) {
+        const users = await listAdminUsers();
+        const u = users.find(x => x.uid === record.submitted_by_uid);
+        to = u && u.email;
+      }
+      if (to) {
+        await sendMail(to, `Valor ${approve ? 'aprovado' : 'rejeitado'} — ${record.indicator_name}`, emailTemplate({
+          title: approve ? 'O seu valor foi aprovado' : 'O seu valor foi rejeitado',
+          intro: approve
+            ? 'O valor que submeteu foi aprovado e já conta para o progresso do indicador.'
+            : 'O valor que submeteu foi rejeitado. Corrija e submeta novamente.',
+          rows: [['Indicador', record.indicator_name], ['Período', record.period], ['Valor', record.value], ['Revisto por', admin.name]],
+          note: review_note || null,
+          accent: approve ? '#1F8A4C' : '#C0392B',
+          ctaLabel: approve ? 'Ver indicador' : 'Corrigir e reenviar',
+          ctaUrl: `${appBaseUrl()}indicador.html?id=${encodeURIComponent(record.indicator_id)}`,
+        }));
+      }
+    } catch (err) {
+      console.warn('Não foi possível preparar o e-mail de revisão:', err.message);
+    }
+
     if (approve) {
       // Espelho público: uma entrada por indicador+período+localização (a
       // mais recente aprovação substitui a anterior para a mesma
@@ -895,6 +954,28 @@ const ME = (() => {
         updated_at: timestamp,
       });
     }
+  }
+
+  // Lembrete por e-mail (accionado manualmente pelo administrador no painel):
+  // envia à equipa de reporte e aos administradores a lista de indicadores
+  // em atraso.
+  async function sendOverdueReminders(overdueList) {
+    const admin = getCurrentAdminSync();
+    if (!admin || admin.role !== 'admin') throw new Error('Só o Administrador geral pode enviar lembretes.');
+    if (!overdueList || !overdueList.length) throw new Error('Não há indicadores em atraso.');
+    const users = await listAdminUsers();
+    const to = users.filter(u => u.email && (u.role === 'admin' || u.role === 'submitter')).map(u => u.email);
+    if (!to.length) throw new Error('Nenhum utilizador tem e-mail no perfil.');
+    const rows = overdueList.slice(0, 15).map(n => ['Em atraso', n]);
+    await sendMail(to, `Lembrete: ${overdueList.length} indicador(es) em atraso`, emailTemplate({
+      title: 'Indicadores em atraso',
+      intro: 'Os indicadores abaixo já passaram o prazo (fim do período + 15 dias) e ainda não têm valor aprovado suficiente. Por favor submeta os valores em falta.',
+      rows,
+      note: overdueList.length > 15 ? `E mais ${overdueList.length - 15} indicador(es).` : null,
+      ctaLabel: 'Abrir a plataforma',
+      ctaUrl: `${appBaseUrl()}dashboard.html`,
+    }));
+    return to.length;
   }
 
   // Progresso público (sem login) — só valores já aprovados, sem nomes,
@@ -1004,7 +1085,7 @@ const ME = (() => {
     getIndicators, getIndicator, getComponents, getLevels, getSubmissionPeriodFields, combinePeriod, periodSortKey,
     upsertIndicator, deleteIndicator, moveIndicator,
     getProvinces, getDistricts, getBeneficiaryStatuses,
-    submitValue, listValues, listApprovedValues, computeCurrentValue, classifyStage, getPeriodDeadline, reviewValue, deleteValue, resetAllValues, listPublicValues, subscribePendingCount,
+    submitValue, listValues, listApprovedValues, computeCurrentValue, classifyStage, getPeriodDeadline, reviewValue, sendOverdueReminders, deleteValue, resetAllValues, listPublicValues, subscribePendingCount,
     adminLogin, adminLogout, onAuthChange, getCurrentAdminSync, changeAdminPassword,
     listAdminUsers, upsertAdminUser, removeAdminUser,
   };

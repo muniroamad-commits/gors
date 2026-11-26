@@ -40,6 +40,28 @@
   .drawer-close { position: absolute; top: 20px; right: 20px; background: none; border: none; cursor: pointer; color: var(--ink-muted); font-size: 1.4rem; line-height: 1; }
   .targets-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; margin: 10px 0 20px; }
   .targets-table th, .targets-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+  .summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .stat-card { background: var(--paper-raised); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; box-shadow: var(--shadow-card); }
+  .stat-card .stat-num { font-family: var(--font-display); font-size: 1.9rem; font-weight: 700; line-height: 1.1; color: var(--teal); }
+  .stat-card .stat-label { font-size: 0.78rem; color: var(--ink-muted); margin-top: 4px; }
+  .stat-card.is-bad .stat-num { color: #C81E2D; }
+  .stat-card.is-good .stat-num { color: #1F8A4C; }
+  .stat-card.is-warn .stat-num { color: #A8760C; }
+  .progress-bar-fill.is-done { background: #1F8A4C; }
+  .progress-bar-fill.is-late { background: #C81E2D; }
+  table.cases thead th { position: sticky; top: 0; background: var(--paper-raised); z-index: 1; }
+  .filter-option:focus-visible, table.cases tr:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  @media (max-width: 700px) {
+    .admin-main { padding: 16px 14px; }
+    table.cases, table.cases tbody, table.cases tr, table.cases td { display: block; width: 100%; }
+    table.cases thead { display: none; }
+    table.cases { background: none; border: none; }
+    table.cases tr[data-id] { background: var(--paper-raised); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; box-shadow: var(--shadow-card); }
+    table.cases td { border: none; padding: 4px 0; display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+    table.cases td::before { content: attr(data-label); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-muted); font-family: var(--font-mono); flex: 0 0 38%; }
+    table.cases td[data-label="Indicador"] { font-weight: 600; font-size: 0.95rem; }
+    table.cases td[data-label="Progresso"] > * { flex: 1; }
+  }
   @media (max-width: 860px) {
     .admin-shell { grid-template-columns: 1fr; }
     .admin-sidebar { border-right: none; border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 14px 16px; }
@@ -89,6 +111,8 @@
 
   <main class="admin-main">
     <div id="overdue-alert" style="display:none; margin-bottom:18px; padding:14px 16px; border-radius:10px; background:#FCEAEA; border:1px solid #E4A4A9; color:#7A1921; font-size:0.88rem;"></div>
+
+    <div class="summary-grid" id="summary-cards"></div>
 
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; gap:12px; flex-wrap:wrap;">
       <div>
@@ -208,8 +232,23 @@ async function checkOverdueAlerts() {
       const names = overdue.slice(0, 5).map(r => escapeHtml(r.ind.name)).join('; ');
       const label = en ? `${overdue.length} indicator${overdue.length > 1 ? 's' : ''} overdue` : `${overdue.length} indicador${overdue.length > 1 ? 'es' : ''} em atraso`;
       const rest = en ? '— target deadline already passed and still without a sufficient approved value:' : '— meta com prazo já vencido e ainda sem valor aprovado suficiente:';
-      banner.innerHTML = `⚠️ <strong>${label}</strong> ${rest} ${names}${overdue.length > 5 ? '…' : ''}`;
+      const remindBtn = currentAdmin && currentAdmin.role === 'admin'
+        ? `<div style="margin-top:10px;"><button type="button" id="remind-btn" class="btn btn-secondary btn-sm" style="border-color:#7A1921;color:#7A1921;">✉️ Enviar lembrete por e-mail à equipa</button> <span id="remind-msg" class="small-note"></span></div>`
+        : '';
+      banner.innerHTML = `⚠️ <strong>${label}</strong> ${rest} ${names}${overdue.length > 5 ? '…' : ''}${remindBtn}`;
       banner.style.display = 'block';
+      const rb = document.getElementById('remind-btn');
+      if (rb) rb.addEventListener('click', async () => {
+        if (!confirm('Enviar um e-mail com a lista de indicadores em atraso à equipa de reporte e aos administradores?')) return;
+        rb.disabled = true;
+        try {
+          const n = await ME.sendOverdueReminders(overdue.map(r => r.ind.name));
+          document.getElementById('remind-msg').textContent = `Lembrete enviado a ${n} pessoa(s).`;
+        } catch (err) {
+          document.getElementById('remind-msg').textContent = err.message || 'Não foi possível enviar.';
+          rb.disabled = false;
+        }
+      });
     } else {
       banner.style.display = 'none';
     }
@@ -228,6 +267,8 @@ async function loadIndicators() {
 
   document.getElementById('results-count').textContent = `${indicators.length} indicador(es)`;
 
+  const counts = { total: 0, atraso: 0, alcancada: 0, prazo: 0 };
+  const pcts = [];
   try {
     const rowsHtml = await Promise.all(indicators.map(async (ind0) => {
       const ind = ind0;
@@ -250,20 +291,24 @@ async function loadIndicators() {
       let progressHtml = '<span class="small-note">—</span>';
       if (isNumeric && currentValue !== null && typeof finalTarget.value === 'number' && finalTarget.value > 0) {
         const pct = Math.min(100, Math.round((currentValue / finalTarget.value) * 100));
-        progressHtml = `<div class="progress-bar"><div class="progress-bar-fill" style="width:${pct}%;"></div></div><span class="small-note">${pct}%</span>`;
-      }
+        const stg = ME.classifyStage(ind0, currentValue);
+        const fillCls = pct >= 100 ? 'is-done' : (stg === 'atraso' ? 'is-late' : '');
+        progressHtml = `<div class="progress-bar"><div class="progress-bar-fill ${fillCls}" style="width:${pct}%;"></div></div><span class="small-note">${pct}%</span>`;
+        pcts.push(pct);
+      } else if (isNumeric) { pcts.push(0); }
       const stage = ME.classifyStage(ind0, currentValue);
+      counts.total++; if (stage) counts[stage] = (counts[stage] || 0) + 1;
       const stageLabels = { atraso: '🔴 Em atraso', alcancada: '🟢 Meta alcançada', prazo: '🟡 Dentro do prazo' };
       const stageHtml = stage ? `<span class="stage-flag ${stage}">${stageLabels[stage]}</span>` : '<span class="small-note">—</span>';
       return `
-        <tr data-id="${ind0.id}">
-          <td><span class="level-tag">${ind.level}</span></td>
-          <td>${escapeHtml(ind.name)}</td>
-          <td class="small-note">${escapeHtml(String(ind.baseline))}</td>
-          <td>${currentValue !== null ? escapeHtml(String(currentValue)) : `<span class="small-note">${'Sem valor aprovado'}</span>`}</td>
-          <td class="small-note">${escapeHtml(String(finalTarget.value))}</td>
-          <td>${progressHtml}</td>
-          <td>${stageHtml}</td>
+        <tr data-id="${ind0.id}" tabindex="0">
+          <td data-label="Nível"><span class="level-tag">${ind.level}</span></td>
+          <td data-label="Indicador">${escapeHtml(ind.name)}</td>
+          <td class="small-note" data-label="Base">${escapeHtml(String(ind.baseline))}</td>
+          <td data-label="Valor actual">${currentValue !== null ? escapeHtml(String(currentValue)) : `<span class="small-note">${'Sem valor aprovado'}</span>`}</td>
+          <td class="small-note" data-label="Meta final">${escapeHtml(String(finalTarget.value))}</td>
+          <td data-label="Progresso">${progressHtml}</td>
+          <td data-label="Estágio">${stageHtml}</td>
           <td class="reorder-td" style="display:none; white-space:nowrap;" onclick="event.stopPropagation()">
             <button type="button" class="btn btn-secondary btn-sm reorder-btn" data-id="${ind0.id}" data-dir="up" title="Mover para cima">↑</button>
             <button type="button" class="btn btn-secondary btn-sm reorder-btn" data-id="${ind0.id}" data-dir="down" title="Mover para baixo">↓</button>
@@ -277,6 +322,14 @@ async function loadIndicators() {
       return;
     }
     tbody.innerHTML = rowsHtml.join('');
+    const avg = pcts.length ? Math.round(pcts.reduce((a, b) => a + b, 0) / pcts.length) : 0;
+    document.getElementById('summary-cards').innerHTML = `
+      <div class="stat-card"><div class="stat-num">${counts.total}</div><div class="stat-label">Indicadores</div></div>
+      <div class="stat-card is-bad"><div class="stat-num">${counts.atraso}</div><div class="stat-label">🔴 Em atraso</div></div>
+      <div class="stat-card is-warn"><div class="stat-num">${counts.prazo}</div><div class="stat-label">🟡 Dentro do prazo</div></div>
+      <div class="stat-card is-good"><div class="stat-num">${counts.alcancada}</div><div class="stat-label">🟢 Meta alcançada</div></div>
+      <div class="stat-card"><div class="stat-num">${avg}%</div><div class="stat-label">Progresso médio (numéricos)</div></div>
+      ${currentAdmin.role === 'admin' ? '<a href="approvals.html" class="stat-card" style="text-decoration:none;"><div class="stat-num" id="stat-pending">–</div><div class="stat-label">⏳ A aguardar aprovação</div></a>' : ''}`;
     document.getElementById('reorder-th').style.display = currentAdmin.role === 'admin' ? '' : 'none';
     tbody.querySelectorAll('.reorder-td').forEach(td => { td.style.display = currentAdmin.role === 'admin' ? '' : 'none'; });
     tbody.querySelectorAll('.reorder-btn').forEach(btn => {
@@ -325,6 +378,7 @@ ME.onAuthChange(admin => {
   if (!bell) return;
   bell.style.display = '';
   ME.subscribePendingCount(count => {
+    const sp = document.getElementById('stat-pending'); if (sp) sp.textContent = count;
     const badge = document.getElementById('notif-badge');
     if (count > 0) {
       badge.textContent = count > 99 ? '99+' : String(count);

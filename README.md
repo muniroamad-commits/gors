@@ -958,3 +958,18 @@ por submissão. No Firestore fica só `{name,type,size,path,url}`. Evidências
 antigas (base64, até 350KB) continuam a abrir. Regras do Storage em
 `storage.rules` (só utilizadores com sessão; não alteram as do Firestore).
 Durante o envio o botão mostra a percentagem.
+
+## Melhorias de visual, uso e e-mails
+
+- **Painel:** cartões-resumo (indicadores, em atraso, dentro do prazo,
+  alcançados, progresso médio e, para o administrador, pendentes de
+  aprovação); barra de progresso verde (100%) ou vermelha (em atraso);
+  no telemóvel a tabela passa a cartões.
+- **Formulário:** o campo de evidência aceita agora 2 ficheiros e mostra
+  logo o nome, o tamanho e um aviso se passar de 25MB.
+- **E-mails (mesma extensão Trigger Email, sem novas regras):** modelo
+  visual com as cores da plataforma; e-mail ao administrador quando há
+  novo valor; **e-mail ao autor quando o valor é aprovado ou rejeitado**
+  (com a nota de revisão); botão **«Enviar lembrete por e-mail à equipa»**
+  no aviso vermelho do painel (só administrador) com a lista de
+  indicadores em atraso. Cada pessoa precisa de ter o campo `email` no perfil.

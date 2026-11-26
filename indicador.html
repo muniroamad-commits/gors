@@ -225,7 +225,8 @@ function render(ind0, values) {
       <div class="field"><label for="val-note">${'Descreva o resumo do processo'} <span class="required">*</span></label><textarea id="val-note" placeholder="${'Explica como este valor foi apurado: o que foi feito, onde, e como foi confirmado'}" required></textarea></div>
       <div class="field">
         <label for="val-evidence">${'Anexar evidência'} <span class="required">*</span></label>
-        <input type="file" id="val-evidence" accept=".jpg,.jpeg,.png,.webp,.pdf" style="padding:8px;" required>
+        <input type="file" id="val-evidence" accept=".jpg,.jpeg,.png,.webp,.pdf" multiple style="padding:8px;" required>
+        <div id="val-evidence-list" class="small-note" style="margin-top:6px;"></div>
         <div class="hint">${'Até 25MB por ficheiro, no máximo 2 ficheiros.'}</div>
       </div>
       <button type="button" class="btn btn-primary btn-block" id="submit-value-btn">${'Submeter para aprovação'}</button>
@@ -536,6 +537,19 @@ function wireEvents(ind) {
     });
   }
 }
+
+
+// Lista os ficheiros escolhidos e avisa já se algum excede 25MB ou se há mais de 2.
+document.addEventListener('change', (e) => {
+  if (!e.target || e.target.id !== 'val-evidence') return;
+  const box = document.getElementById('val-evidence-list');
+  const files = Array.from(e.target.files || []);
+  const fmt = b => b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+  box.innerHTML = files.map((f, i) => {
+    const bad = f.size > 25 * 1024 * 1024 || i >= 2;
+    return `<div style="color:${bad ? '#C81E2D' : '#1F8A4C'};">${bad ? '✖' : '✔'} ${escapeHtml(f.name)} (${fmt(f.size)})${f.size > 25 * 1024 * 1024 ? ' — excede 25MB' : (i >= 2 ? ' — só os 2 primeiros são enviados' : '')}</div>`;
+  }).join('');
+});
 
 function formatDate(iso) {
   if (!iso) return '';
