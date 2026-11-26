@@ -973,3 +973,10 @@ Durante o envio o botão mostra a percentagem.
   (com a nota de revisão); botão **«Enviar lembrete por e-mail à equipa»**
   no aviso vermelho do painel (só administrador) com a lista de
   indicadores em atraso. Cada pessoa precisa de ter o campo `email` no perfil.
+
+## Progresso médio — regra única (painel + relatório interno + relatório público)
+
+Calculado por `ME.effectivePct` em `js/store.js`, para o número ser igual em
+todo o lado: numérico = valor actual / meta final (máx. 100%, 0% sem valor
+aprovado); Sim/Não = 100% (Sim) ou 0%; **texto = 100% se já tem um valor
+aprovado, senão 0%**. A média é feita sobre todos os indicadores do filtro.

@@ -392,14 +392,9 @@ async function loadReport() {
       // se já alcançados ("Sim") ou 0% caso contrário — isto evita que
       // indicadores Sim/Não (que não têm % própria) fiquem de fora das
       // médias por nível/componente, o que sub-contava o total de
-      // indicadores do grupo. Indicadores de texto livre não entram
-      // nestas médias (não há forma sensata de os pontuar em %).
-      let effectivePct = null;
-      if (isNumeric) {
-        effectivePct = pct ?? 0;
-      } else if (ind.isYesNoIndicator) {
-        effectivePct = currentValue === 'Sim' ? 100 : 0;
-      }
+      // indicadores do grupo. Indicadores de texto contam 100% se já têm
+      // um valor aprovado, senão 0% (regra única: ME.effectivePct).
+      const effectivePct = ME.effectivePct(ind, currentValue, approved.length > 0);
       const stage = ME.classifyStage(ind, currentValue);
 
       // Notas ("resumo do processo") de cada submissão aprovada, para

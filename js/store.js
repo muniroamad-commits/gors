@@ -956,6 +956,21 @@ const ME = (() => {
     }
   }
 
+  // Progresso efectivo (0-100) de UM indicador — regra única usada no painel
+  // e nos dois relatórios, para a média ser sempre a mesma:
+  //  - numérico: valor actual / meta final (máx. 100%), 0% se sem valor aprovado
+  //  - Sim/Não: 100% se "Sim", senão 0%
+  //  - texto: 100% se já tem pelo menos um valor aprovado, senão 0%
+  function effectivePct(ind, currentValue, hasApproved) {
+    if (ind.isTextIndicator) return hasApproved ? 100 : 0;
+    if (ind.isYesNoIndicator) return currentValue === 'Sim' ? 100 : 0;
+    const finalTarget = ind.targets && ind.targets[ind.targets.length - 1];
+    if (currentValue !== null && currentValue !== undefined && finalTarget && typeof finalTarget.value === 'number' && finalTarget.value > 0) {
+      return Math.min(100, Math.round((Number(currentValue) / finalTarget.value) * 100));
+    }
+    return 0;
+  }
+
   // Lembrete por e-mail (accionado manualmente pelo administrador no painel):
   // envia à equipa de reporte e aos administradores a lista de indicadores
   // em atraso.
@@ -1085,7 +1100,7 @@ const ME = (() => {
     getIndicators, getIndicator, getComponents, getLevels, getSubmissionPeriodFields, combinePeriod, periodSortKey,
     upsertIndicator, deleteIndicator, moveIndicator,
     getProvinces, getDistricts, getBeneficiaryStatuses,
-    submitValue, listValues, listApprovedValues, computeCurrentValue, classifyStage, getPeriodDeadline, reviewValue, sendOverdueReminders, deleteValue, resetAllValues, listPublicValues, subscribePendingCount,
+    submitValue, listValues, listApprovedValues, computeCurrentValue, classifyStage, getPeriodDeadline, reviewValue, effectivePct, sendOverdueReminders, deleteValue, resetAllValues, listPublicValues, subscribePendingCount,
     adminLogin, adminLogout, onAuthChange, getCurrentAdminSync, changeAdminPassword,
     listAdminUsers, upsertAdminUser, removeAdminUser,
   };

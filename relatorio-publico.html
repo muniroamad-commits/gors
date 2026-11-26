@@ -333,12 +333,7 @@ async function loadReport() {
       }
       // Ver nota equivalente no relatório interno: indicadores Sim/Não
       // contam como 100%/0% para não ficarem de fora das médias.
-      let effectivePct = null;
-      if (isNumeric) {
-        effectivePct = pct ?? 0;
-      } else if (ind.isYesNoIndicator) {
-        effectivePct = currentValue === 'Sim' ? 100 : 0;
-      }
+      const effectivePct = ME.effectivePct(ind, currentValue, publicValues.length > 0);
       const stage = ME.classifyStage(ind, currentValue);
       return { ind, currentValue, hasApproved: publicValues.length > 0, finalTarget, isNumeric, pct, effectivePct, stage };
     }));

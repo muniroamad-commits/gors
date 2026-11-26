@@ -294,8 +294,8 @@ async function loadIndicators() {
         const stg = ME.classifyStage(ind0, currentValue);
         const fillCls = pct >= 100 ? 'is-done' : (stg === 'atraso' ? 'is-late' : '');
         progressHtml = `<div class="progress-bar"><div class="progress-bar-fill ${fillCls}" style="width:${pct}%;"></div></div><span class="small-note">${pct}%</span>`;
-        pcts.push(pct);
-      } else if (isNumeric) { pcts.push(0); }
+      }
+      pcts.push(ME.effectivePct(ind0, currentValue, approved.length > 0));
       const stage = ME.classifyStage(ind0, currentValue);
       counts.total++; if (stage) counts[stage] = (counts[stage] || 0) + 1;
       const stageLabels = { atraso: '🔴 Em atraso', alcancada: '🟢 Meta alcançada', prazo: '🟡 Dentro do prazo' };
@@ -328,7 +328,7 @@ async function loadIndicators() {
       <div class="stat-card is-bad"><div class="stat-num">${counts.atraso}</div><div class="stat-label">🔴 Em atraso</div></div>
       <div class="stat-card is-warn"><div class="stat-num">${counts.prazo}</div><div class="stat-label">🟡 Dentro do prazo</div></div>
       <div class="stat-card is-good"><div class="stat-num">${counts.alcancada}</div><div class="stat-label">🟢 Meta alcançada</div></div>
-      <div class="stat-card"><div class="stat-num">${avg}%</div><div class="stat-label">Progresso médio (numéricos)</div></div>
+      <div class="stat-card"><div class="stat-num">${avg}%</div><div class="stat-label">Progresso médio</div></div>
       ${currentAdmin.role === 'admin' ? '<a href="approvals.html" class="stat-card" style="text-decoration:none;"><div class="stat-num" id="stat-pending">–</div><div class="stat-label">⏳ A aguardar aprovação</div></a>' : ''}`;
     document.getElementById('reorder-th').style.display = currentAdmin.role === 'admin' ? '' : 'none';
     tbody.querySelectorAll('.reorder-td').forEach(td => { td.style.display = currentAdmin.role === 'admin' ? '' : 'none'; });
