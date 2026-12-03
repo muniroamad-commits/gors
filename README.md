@@ -995,3 +995,6 @@ Regra de progresso: global = 20% aquisição + 80% implementação (sem aquisiç
 Aquisição = etapas concluídas / 6. Implementação = progresso físico (obras) ou alcançado ÷ meta (transferências, subvenções, VBG).
 Fluxo de aprovação: cada intervenção tem um responsável que aprova. Se quem grava não é o responsável nem o Administrador geral, a alteração fica como proposta ("pending") até o responsável aprovar ou rejeitar (com motivo); o responsável recebe e-mail ao haver proposta e quem propôs recebe o resultado. Só os valores aprovados contam no resumo, mapa e CSV.
 Requer a regra `interventions` em `firestore.rules` (versão com aprovação). As evidências usam o mesmo Storage (`evidence/`).
+
+A localização é só por nomes (província, distrito, localidade e comunidade); não há georreferenciação nem mapa.
+Em `relatorios.html` há dois relatórios à escolha: **indicadores** e **intervenções** (quadro-resumo, resumo por tipo e distrito, e uma ficha com tabelas para cada intervenção; PDF com tabelas via jsPDF + autoTable). O relatório de intervenções usa só dados aprovados. Código em `js/report-interventions.js`.

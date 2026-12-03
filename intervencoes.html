@@ -6,7 +6,6 @@
 <title>Intervenções — GORS - MOZCOMMUNITY</title>
 <link rel="icon" href="img/logo-adin.jpg" type="image/jpeg">
 <link rel="stylesheet" href="css/style.css">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
 <style>
   .tabs { display:flex; gap:6px; margin:18px 0 14px; flex-wrap:wrap; }
   .tab { border:1px solid var(--line); background:var(--paper-raised); padding:8px 16px; border-radius:999px; cursor:pointer; font-weight:600; font-size:.88rem; color:var(--ink); }
@@ -30,7 +29,6 @@
   .st-pending { background:var(--gold-tint); color:#8A5F13; }
   .st-ready { background:#EAF0F5; color:#34546E; } .st-pend { background:var(--gold-tint); color:#8A5F13; } .st-rejected { background:var(--brick-tint); color:var(--brick); }
   .st-new { background:#ECECEC; color:#55606A; } .st-suspended { background:var(--brick-tint); color:var(--brick); } .st-cancelled { background:#ECECEC; color:#55606A; text-decoration:line-through; }
-  #map { height:540px; border-radius:10px; border:1px solid var(--line); }
   .overlay { position:fixed; inset:0; background:rgba(24,36,48,.55); z-index:100; display:none; overflow:auto; padding:0 12px; }
   .overlay.open { display:block; }
   .dialog { background:var(--paper); max-width:820px; margin:0 auto; min-height:100%; border-radius:0; box-shadow:var(--shadow-raised); }
@@ -47,7 +45,7 @@
   .hidden { display:none !important; }
   .diff { width:100%; border-collapse:collapse; font-size:.85rem; margin:8px 0 14px; } .diff th,.diff td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; } .diff td.o { color:var(--ink-muted); text-decoration:line-through; } .diff td.nw { font-weight:700; }
   .denied { max-width:520px; margin:60px auto; text-align:center; }
-  @media (max-width:700px){ .form-row,.grid3{ grid-template-columns:1fr; } #map{height:380px;} }
+  @media (max-width:700px){ .form-row,.grid3{ grid-template-columns:1fr; } }
 </style>
 </head>
 <body>
@@ -78,7 +76,7 @@
     <div class="container">
       <span class="eyebrow">Acompanhamento no terreno</span>
       <h1 style="font-size:clamp(1.6rem,3vw,2.1rem)">Intervenções</h1>
-      <p class="lead" style="max-width:75ch">Sub-projectos comunitários, infra-estruturas públicas, transferências monetárias, subvenções e apoio a VBG: características, localização, estado de aquisição e implementação (%) e beneficiários.</p>
+      <p class="lead" style="max-width:75ch">Sub-projectos comunitários, infra-estruturas públicas, transferências monetárias, subvenções e apoio a VBG: características, localização, estado de aquisição e implementação (%) e beneficiários. A localização é registada pelo nome (província, distrito, localidade e comunidade).</p>
       <div class="filters" style="margin-top:6px">
         <button class="btn btn-primary btn-sm" id="new-btn" style="display:none;">+ Nova intervenção</button>
         <button class="btn btn-secondary btn-sm" id="csv-btn">Exportar CSV</button>
@@ -87,10 +85,9 @@
         <input type="search" id="f-q" placeholder="Pesquisar…">
         <select id="f-type"></select><select id="f-prov"></select><select id="f-dist"></select><select id="f-status"></select>
       </div>
-      <div class="tabs"><button class="tab on" data-tab="resumo">Resumo</button><button class="tab" data-tab="lista">Lista</button><button class="tab" data-tab="mapa">Mapa</button></div>
+      <div class="tabs"><button class="tab on" data-tab="resumo">Resumo</button><button class="tab" data-tab="lista">Lista</button></div>
       <div id="v-resumo"></div>
       <div id="v-lista" class="hidden"></div>
-      <div id="v-mapa" class="hidden"><div id="map"></div><p class="pl" id="map-note" style="margin-top:8px"></p></div>
     </div>
   </section>
 </main>
@@ -101,7 +98,6 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
 <script src="js/firebase-config.js"></script>
 <script src="js/store.js"></script>
 <script src="js/locations.js"></script>
@@ -111,7 +107,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = v => v == null ? '—' : Number(v).toLocaleString('pt-PT');
 const money = v => v == null || v === '' ? '—' : 'US$ ' + Number(v).toLocaleString('pt-PT');
-let me = null, users = [], rows = [], tab = 'resumo', W = null, map = null, layer = null;
+let me = null, users = [], rows = [], tab = 'resumo', W = null;
 const canEdit = () => me && (me.role === 'admin' || me.role === 'submitter');
 const isAdmin = () => me && me.role === 'admin';
 const T = IV.TYPES;
@@ -167,9 +163,9 @@ const place = r => [r.locality || r.site, r.district, r.province].filter(Boolean
 
 function renderAll() {
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
-  ['resumo', 'lista', 'mapa'].forEach(t => $('#v-' + t).classList.toggle('hidden', t !== tab));
+  ['resumo', 'lista'].forEach(t => $('#v-' + t).classList.toggle('hidden', t !== tab));
   const list = filtered();
-  if (tab === 'resumo') renderResumo(list); else if (tab === 'lista') renderLista(list); else renderMapa(list);
+  if (tab === 'resumo') renderResumo(list); else renderLista(list);
 }
 const avg = a => a.length ? Math.round(a.reduce((s, x) => s + x, 0) / a.length) : 0;
 
@@ -196,21 +192,10 @@ function renderLista(list) {
   $('#v-lista').innerHTML = `<div class="wrap"><table class="iv"><thead><tr><th>Intervenção</th><th>Tipo</th><th>Local</th><th>Aquisição</th><th>Implementação</th><th>Global</th><th class="n">Benef.</th><th>Estado / responsável</th></tr></thead><tbody>${list.map(r => `<tr class="click" data-id="${esc(r.id)}"><td><b>${esc(r.name)}</b></td><td>${esc((T[r.type] || {}).label || r.type)}</td><td>${esc(place(r))}</td><td>${bar(IV.procPct(r))}</td><td>${bar(IV.implPct(r))}</td><td>${bar(IV.globalPct(r))}</td><td class="n">${fmt(IV.num(r.benef_reached))}</td><td>${stChip(r)}${r.pending && IV.isApproved(r) ? ' <span class="st st-pend">⏳ Alteração por aprovar</span>' : ''}<br><span class="pl">Resp.: ${esc(r.responsible_name || '—')}</span></td></tr>`).join('') || '<tr><td colspan="8" class="pl">Sem intervenções. ' + (canEdit() ? 'Use "+ Nova intervenção".' : '') + '</td></tr>'}</tbody></table></div><p class="pl">${list.length} registo(s)</p>`;
   $('#v-lista').querySelectorAll('tr.click').forEach(tr => tr.onclick = () => openForm(tr.dataset.id));
 }
-function renderMapa(list) {
-  const pts = list.filter(r => IV.isApproved(r) && IV.num(r.lat) != null && IV.num(r.lng) != null && (T[r.type] || {}).gps);
-  $('#map-note').textContent = `${pts.length} intervenção(ões) com coordenadas. Transferências, subvenções e apoio a VBG não são mostrados no mapa, por protecção dos beneficiários.`;
-  if (!window.L) { $('#map').innerHTML = '<p class="pl" style="padding:20px">Não foi possível carregar o mapa (sem ligação à internet).</p>'; return; }
-  if (!map) { map = L.map('map').setView([-13.2, 38.5], 6); L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' }).addTo(map); }
-  if (layer) layer.remove(); layer = L.layerGroup().addTo(map);
-  const col = { subproject: '#9D212B', infra: '#FAA842' };
-  pts.forEach(r => L.circleMarker([IV.num(r.lat), IV.num(r.lng)], { radius: 9, color: '#fff', weight: 2, fillColor: col[r.type] || '#9D212B', fillOpacity: .9 }).addTo(layer)
-    .bindPopup(`<b>${esc(r.name)}</b><br>${esc(place(r))}<br>${esc(IV.status(r)[1])} — global ${IV.globalPct(r)}%<br>Benef.: ${fmt(IV.num(r.benef_reached))}`));
-  setTimeout(() => { map.invalidateSize(); if (pts.length) map.fitBounds(pts.map(r => [IV.num(r.lat), IV.num(r.lng)]), { padding: [40, 40], maxZoom: 12 }); }, 50);
-}
 function exportCsv() {
   const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
-  const head = ['Responsável', 'Intervenção', 'Tipo', 'Componente', 'Parceiro', 'Província', 'Distrito', 'Localidade', 'Local', 'Latitude', 'Longitude', 'Aquisição %', 'Implementação %', 'Global %', 'Estado', 'Meta beneficiários', 'Beneficiários alcançados', 'Mulheres', 'Homens', 'Jovens', 'Custo previsto', 'Custo executado', 'Início', 'Fim'];
-  const body = filtered().filter(IV.isApproved).map(r => [r.responsible_name, r.name, (T[r.type] || {}).label, r.component, r.partner, r.province, r.district, r.locality, r.site, r.lat, r.lng, IV.procPct(r) ?? '', IV.implPct(r), IV.globalPct(r), IV.status(r)[1], r.benef_target, r.benef_reached, r.women, r.men, r.youth, r.cost_planned, r.cost_spent, r.start_date, r.end_date]);
+  const head = ['Responsável', 'Intervenção', 'Tipo', 'Componente', 'Parceiro', 'Província', 'Distrito', 'Localidade', 'Comunidade / local', 'Aquisição %', 'Implementação %', 'Global %', 'Estado', 'Meta beneficiários', 'Beneficiários alcançados', 'Mulheres', 'Homens', 'Jovens', 'Custo previsto', 'Custo executado', 'Início', 'Fim'];
+  const body = filtered().filter(IV.isApproved).map(r => [r.responsible_name, r.name, (T[r.type] || {}).label, r.component, r.partner, r.province, r.district, r.locality, r.site, IV.procPct(r) ?? '', IV.implPct(r), IV.globalPct(r), IV.status(r)[1], r.benef_target, r.benef_reached, r.women, r.men, r.youth, r.cost_planned, r.cost_spent, r.start_date, r.end_date]);
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + [head, ...body].map(x => x.map(q).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' })); a.download = 'intervencoes.csv'; a.click();
 }
 
@@ -251,7 +236,7 @@ function drawForm() {
   <div class="grid3"><div class="field"><label>Província <span class="required">*</span></label><select data-k="province" data-re="1"${dis}><option value="">—</option>${opt(provs, W.province, x => [x, x])}</select></div>
   <div class="field"><label>Distrito <span class="required">*</span></label><select data-k="district_code" data-re="1"${dis}><option value="">—</option>${opt(dists, W.district_code, d => [d.cod, d.name])}</select></div>
   <div class="field"><label>Localidade</label><select data-k="locality_code" data-re="1"${dis}><option value="">—</option>${opt(locs, W.locality_code, l => [l.cod, l.name])}</select></div></div>
-  ${t.gps ? `<div class="grid3"><div class="field"><label>Comunidade / local exacto</label><input data-k="site" value="${esc(W.site || '')}"${dis}></div><div class="field"><label>Latitude</label><input data-k="lat" value="${esc(W.lat)}" placeholder="-12.9734"${dis}></div><div class="field"><label>Longitude</label><input data-k="lng" value="${esc(W.lng)}" placeholder="40.5178"${dis}></div></div>` : ''}
+  ${t.site ? `<div class="field"><label>Comunidade / local (nome)</label><input data-k="site" value="${esc(W.site || '')}" placeholder="Ex.: bairro, aldeia ou nome do local"${dis}></div>` : ''}
   <div class="form-section-title">Aquisição</div>
   <label style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><input type="checkbox" data-k="proc_applies" data-re="1" style="width:auto"${W.proc_applies ? ' checked' : ''}${dis}> Esta intervenção tem processo de aquisição</label>
   ${W.proc_applies ? `<div class="steps">${IV.PROC_STEPS.map(([k, l]) => `<label><input type="checkbox" data-step="${k}" data-re="1"${W.proc_steps && W.proc_steps[k] ? ' checked' : ''}${dis}><span>${l}</span><input type="date" data-stepdate="${k}" value="${esc((W.proc_steps && W.proc_steps[k]) && W.proc_steps[k] !== true ? W.proc_steps[k] : '')}"${dis}></label>`).join('')}</div>` : ''}
@@ -276,7 +261,7 @@ $('#dialog').addEventListener('input', e => {
   if (t.dataset.k) {
     const k = t.dataset.k; W[k] = t.type === 'checkbox' ? t.checked : t.value;
     if (k === 'responsible_uid') { const u = users.find(x => x.uid === W.responsible_uid); W.responsible_name = u ? (u.name || u.email || '') : ''; W.responsible_email = u ? (u.email || '') : ''; }
-    if (k === 'type') { const d = T[W.type]; W.proc_applies = d.proc; if (!d.gps) { W.lat = ''; W.lng = ''; W.site = ''; } }
+    if (k === 'type') { const d = T[W.type]; W.proc_applies = d.proc; if (!d.site) { W.site = ''; } }
     if (k === 'province') { W.district_code = ''; W.district = ''; W.locality_code = ''; W.locality = ''; }
     if (k === 'district_code') { const d = LOCATIONS.districts.find(x => x.cod === W.district_code); W.district = d ? d.name : ''; W.locality_code = ''; W.locality = ''; }
     if (k === 'locality_code') { const l = LOCATIONS.localities.find(x => x.cod === W.locality_code); W.locality = l ? l.name : ''; }
@@ -314,8 +299,8 @@ $('#dialog').addEventListener('click', async e => {
     if ((IV.num(W.women) || 0) + (IV.num(W.men) || 0) > (IV.num(W.benef_reached) || 0) && IV.num(W.benef_reached) != null) return alert('Mulheres + homens não pode exceder os beneficiários alcançados.');
     const t = T[W.type]; const body = { ...W }; delete body._id; delete body._new;
     body.proc_steps = W.proc_applies ? body.proc_steps : {};
-    ['cost_planned', 'cost_spent', 'phys_pct', 'target_qty', 'achieved_qty', 'benef_target', 'benef_reached', 'women', 'men', 'youth', 'lat', 'lng'].forEach(k => body[k] = IV.num(body[k]));
-    if (!t.gps) { body.lat = null; body.lng = null; body.site = ''; }
+    ['cost_planned', 'cost_spent', 'phys_pct', 'target_qty', 'achieved_qty', 'benef_target', 'benef_reached', 'women', 'men', 'youth'].forEach(k => body[k] = IV.num(body[k]));
+    if (!t.site) body.site = '';
     body.qty_unit = t.unit || '';
     b.disabled = true;
     try { const res = await IV.save(W._id, body, me, SRC); const who = W.responsible_name; closeForm(); await load(); if (res === 'submitted') alert('Proposta enviada. Aguarda a aprovação de ' + who + '.'); } catch (err) { console.error(err); alert('Erro ao guardar: ' + err.message); b.disabled = false; }

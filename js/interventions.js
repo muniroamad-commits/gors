@@ -8,11 +8,11 @@ const IV = (() => {
   const MAX_FILE = 25 * 1024 * 1024, MAX_FILES = 5;
 
   const TYPES = {
-    subproject: { label: 'Sub-projecto comunitário', mode: 'physical', proc: true, gps: true },
-    infra:      { label: 'Infra-estrutura pública',  mode: 'physical', proc: true, gps: true },
-    cash:       { label: 'Transferência monetária',  mode: 'delivery', proc: false, gps: false, unit: 'agregados' },
-    grants:     { label: 'Programa de subvenções',   mode: 'delivery', proc: false, gps: false, unit: 'subvenções' },
-    gbv:        { label: 'Apoio a VBG',              mode: 'delivery', proc: false, gps: false, unit: 'pessoas atendidas', sensitive: true },
+    subproject: { label: 'Sub-projecto comunitário', mode: 'physical', proc: true, site: true },
+    infra:      { label: 'Infra-estrutura pública',  mode: 'physical', proc: true, site: true },
+    cash:       { label: 'Transferência monetária',  mode: 'delivery', proc: false, site: false, unit: 'agregados' },
+    grants:     { label: 'Programa de subvenções',   mode: 'delivery', proc: false, site: false, unit: 'subvenções' },
+    gbv:        { label: 'Apoio a VBG',              mode: 'delivery', proc: false, site: false, unit: 'pessoas atendidas', sensitive: true },
   };
   const COMPONENTS = ['Componente 1 — Colaboração Comunidades-Governo', 'Componente 2 — Oportunidades Económicas e Emprego', 'Componente 3 — Infraestrutura Resiliente ao Clima', 'Componente 4 — Gestão do Projecto e Aprendizagem'];
   const PROC_STEPS = [
@@ -67,7 +67,7 @@ const IV = (() => {
   // Cada intervenção tem um responsável (responsible_uid) que aprova. Quem não
   // é o responsável nem o Administrador geral só pode PROPOR alterações: ficam
   // em "pending" até o responsável aprovar ou rejeitar.
-  const FIELDS = ['type', 'name', 'description', 'component', 'partner', 'flag', 'province', 'district_code', 'district', 'locality_code', 'locality', 'site', 'lat', 'lng', 'proc_applies', 'proc_steps', 'phys_pct', 'target_qty', 'achieved_qty', 'qty_unit', 'benef_target', 'benef_reached', 'women', 'men', 'youth', 'cost_planned', 'cost_spent', 'start_date', 'end_date', 'evidence'];
+  const FIELDS = ['type', 'name', 'description', 'component', 'partner', 'flag', 'province', 'district_code', 'district', 'locality_code', 'locality', 'site', 'proc_applies', 'proc_steps', 'phys_pct', 'target_qty', 'achieved_qty', 'qty_unit', 'benef_target', 'benef_reached', 'women', 'men', 'youth', 'cost_planned', 'cost_spent', 'start_date', 'end_date', 'evidence'];
   const pick = o => FIELDS.reduce((a, k) => { a[k] = o[k] === undefined ? null : o[k]; return a; }, {});
   const isApproved = r => r.approved_once !== false;
   const isApprover = (r, me) => !!me && (me.role === 'admin' || (!!r && r.responsible_uid === me.uid));
@@ -81,7 +81,7 @@ const IV = (() => {
   const entry = (p, by, proposedBy) => ({ at: new Date().toISOString(), by: by || null, proposed_by: proposedBy || null, phys_pct: num(p.phys_pct), achieved_qty: num(p.achieved_qty), benef_reached: num(p.benef_reached), proc_pct: procPct(p), global_pct: globalPct(p) });
   const CLEAR = { pending: null, pending_by: null, pending_by_email: null, pending_at: null };
 
-  const DIFF = [['name', 'Nome'], ['type', 'Tipo', v => (TYPES[v] || {}).label || v], ['description', 'Descrição'], ['partner', 'Parceiro'], ['flag', 'Estado excepcional', v => ({ suspended: 'Suspensa', cancelled: 'Cancelada' }[v] || 'Normal')], ['district', 'Distrito'], ['locality', 'Localidade'], ['site', 'Local exacto'], ['lat', 'Latitude'], ['lng', 'Longitude'],
+  const DIFF = [['name', 'Nome'], ['type', 'Tipo', v => (TYPES[v] || {}).label || v], ['description', 'Descrição'], ['partner', 'Parceiro'], ['flag', 'Estado excepcional', v => ({ suspended: 'Suspensa', cancelled: 'Cancelada' }[v] || 'Normal')], ['district', 'Distrito'], ['locality', 'Localidade'], ['site', 'Comunidade / local'],
     ['proc_steps', 'Etapas de aquisição concluídas', v => PROC_STEPS.filter(([k]) => v && v[k]).map(x => x[1]).join(', ') || 'nenhuma'], ['phys_pct', 'Progresso físico (%)'], ['target_qty', 'Meta'], ['achieved_qty', 'Alcançado'], ['benef_target', 'Beneficiários — meta'], ['benef_reached', 'Beneficiários — alcançados'], ['women', 'Mulheres'], ['men', 'Homens'], ['youth', 'Jovens'], ['cost_planned', 'Custo previsto'], ['cost_spent', 'Custo executado'], ['start_date', 'Início'], ['end_date', 'Fim previsto'], ['evidence', 'Evidências (ficheiros)', v => (v || []).length]];
   function diff(oldR, p) {
     const out = [];
