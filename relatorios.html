@@ -43,6 +43,7 @@
     </button>
     <nav class="main-nav">
       <a href="dashboard.html">Indicadores</a>
+      <a href="intervencoes.html">Intervenções</a>
       <a href="relatorios.html" class="is-active">Relatórios</a>
       <a href="approvals.html" id="approvals-link" style="display:none;">Aprovações</a>
       <a href="users.html" id="users-link" style="display:none;">Utilizadores</a>
@@ -120,7 +121,7 @@
         <div class="stat-tile"><div class="n skeleton" style="height:2.1rem;width:60px;"></div><div class="label">Indicadores</div></div>
         <div class="stat-tile"><div class="n skeleton" style="height:2.1rem;width:60px;"></div><div class="label">Com valor aprovado</div></div>
         <div class="stat-tile"><div class="n skeleton" style="height:2.1rem;width:60px;"></div><div class="label">Sem nenhum valor ainda</div></div>
-        <div class="stat-tile"><div class="n skeleton" style="height:2.1rem;width:60px;"></div><div class="label">Progresso médio</div></div>
+        <div class="stat-tile"><div class="n skeleton" style="height:2.1rem;width:60px;"></div><div class="label">Progresso geral</div></div>
       </div>
     </div>
   </section>
@@ -428,8 +429,9 @@ async function loadReport() {
       <div class="stat-tile"><div class="n">${total}</div><div class="label">${'Indicadores'}</div></div>
       <div class="stat-tile"><div class="n">${withValue}</div><div class="label">${'Com valor aprovado'}</div></div>
       <div class="stat-tile"><div class="n">${withoutValue}</div><div class="label">${'Sem nenhum valor ainda'}</div></div>
-      <div class="stat-tile"><div class="n">${avgPct ?? '—'}${avgPct !== null ? '%' : ''}</div><div class="label">${'Progresso médio'}</div></div>
+      <div class="stat-tile"><div class="n">${avgPct ?? '—'}${avgPct !== null ? '%' : ''}</div><div class="label">${'Progresso geral'}</div></div>
     `;
+
 
     // ---- Separação: Programa (PrDO/PDO) vs Intermédios ----
     // Nota: a classificação usa sempre r.ind.level em português (o valor
@@ -449,7 +451,7 @@ async function loadReport() {
         <td class="small-note">${escapeHtml(String(indT.baseline))}</td>
         <td>${r.currentValue !== null ? escapeHtml(String(r.currentValue)) : '<span class="small-note">—</span>'}</td>
         <td class="small-note">${escapeHtml(String(r.finalTarget.value))}</td>
-        <td>${r.pct !== null ? `<div class="progress-bar"><div class="progress-bar-fill" style="width:${r.pct}%;"></div></div><span class="small-note">${r.pct}%</span>` : '<span class="small-note">—</span>'}</td>
+        <td>${r.effectivePct !== null ? `<div class="progress-bar"><div class="progress-bar-fill" style="width:${r.effectivePct}%;"></div></div><span class="small-note">${r.effectivePct}%</span>` : '<span class="small-note">—</span>'}</td>
         <td>${r.stage ? `<span class="stage-flag ${r.stage}">${stageLabels[r.stage]}</span>` : '<span class="small-note">—</span>'}</td>
       </tr>`;
     };
@@ -905,7 +907,7 @@ document.getElementById('download-pdf-btn').addEventListener('click', async () =
       nameColIndex: 1,
       wrapWidth: 172,
       rows: latestProgramRows,
-      cellFn: r => { const t = r.ind; return [t.level, t.name, String(t.baseline), r.currentValue !== null ? `${r.currentValue}` : '—', `${r.finalTarget.value}`, r.pct !== null ? `${r.pct}%` : '—', stageAbbrev[r.stage] || '—']; },
+      cellFn: r => { const t = r.ind; return [t.level, t.name, String(t.baseline), r.currentValue !== null ? `${r.currentValue}` : '—', `${r.finalTarget.value}`, r.effectivePct !== null ? `${r.effectivePct}%` : '—', stageAbbrev[r.stage] || '—']; },
       stageColIndex: 6, rowStage: r => r.stage,
       margin, tableRight, pageWidth, pageHeight,
     });
@@ -919,7 +921,7 @@ document.getElementById('download-pdf-btn').addEventListener('click', async () =
       nameColIndex: 1,
       wrapWidth: 172,
       rows: latestIntermediateRows,
-      cellFn: r => { const t = r.ind; return [(r.ind.component || '').replace('Componente ', 'C').match(/C\d/)?.[0] || '—', t.name, String(t.baseline), r.currentValue !== null ? `${r.currentValue}` : '—', `${r.finalTarget.value}`, r.pct !== null ? `${r.pct}%` : '—', stageAbbrev[r.stage] || '—']; },
+      cellFn: r => { const t = r.ind; return [(r.ind.component || '').replace('Componente ', 'C').match(/C\d/)?.[0] || '—', t.name, String(t.baseline), r.currentValue !== null ? `${r.currentValue}` : '—', `${r.finalTarget.value}`, r.effectivePct !== null ? `${r.effectivePct}%` : '—', stageAbbrev[r.stage] || '—']; },
       stageColIndex: 6, rowStage: r => r.stage,
       margin, tableRight, pageWidth, pageHeight,
     });

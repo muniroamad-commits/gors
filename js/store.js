@@ -1103,5 +1103,6 @@ const ME = (() => {
     submitValue, listValues, listApprovedValues, computeCurrentValue, classifyStage, getPeriodDeadline, reviewValue, effectivePct, sendOverdueReminders, deleteValue, resetAllValues, listPublicValues, subscribePendingCount,
     adminLogin, adminLogout, onAuthChange, getCurrentAdminSync, changeAdminPassword,
     listAdminUsers, upsertAdminUser, removeAdminUser,
+    emailTemplate, sendMail, appBaseUrl,
   };
 })();

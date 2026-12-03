@@ -1,0 +1,151 @@
+/* ============================================================
+   Módulo "Intervenções" — acompanhamento de sub-projectos comunitários,
+   infra-estruturas públicas, transferências monetárias, subvenções e
+   apoio a VBG. Usa as globais db / storage de firebase-config.js.
+   ============================================================ */
+const IV = (() => {
+  const COL = 'interventions';
+  const MAX_FILE = 25 * 1024 * 1024, MAX_FILES = 5;
+
+  const TYPES = {
+    subproject: { label: 'Sub-projecto comunitário', mode: 'physical', proc: true, gps: true },
+    infra:      { label: 'Infra-estrutura pública',  mode: 'physical', proc: true, gps: true },
+    cash:       { label: 'Transferência monetária',  mode: 'delivery', proc: false, gps: false, unit: 'agregados' },
+    grants:     { label: 'Programa de subvenções',   mode: 'delivery', proc: false, gps: false, unit: 'subvenções' },
+    gbv:        { label: 'Apoio a VBG',              mode: 'delivery', proc: false, gps: false, unit: 'pessoas atendidas', sensitive: true },
+  };
+  const COMPONENTS = ['Componente 1 — Colaboração Comunidades-Governo', 'Componente 2 — Oportunidades Económicas e Emprego', 'Componente 3 — Infraestrutura Resiliente ao Clima', 'Componente 4 — Gestão do Projecto e Aprendizagem'];
+  const PROC_STEPS = [
+    ['prepared', 'Documentos preparados (TdR / caderno de encargos)'],
+    ['launched', 'Concurso / convite lançado'],
+    ['received', 'Propostas recebidas'],
+    ['evaluated', 'Avaliação concluída'],
+    ['awarded', 'Adjudicação'],
+    ['signed', 'Contrato assinado'],
+  ];
+  // Regra única de progresso (ver README): global = 20% aquisição + 80% implementação.
+  // Sem aquisição aplicável, global = implementação.
+  const W_PROC = 0.2, W_IMPL = 0.8;
+
+  const num = v => (v === '' || v == null || isNaN(Number(v))) ? null : Number(v);
+  const clamp = v => Math.max(0, Math.min(100, v));
+
+  function procPct(r) {
+    if (!r.proc_applies) return null;
+    const s = r.proc_steps || {};
+    return Math.round(PROC_STEPS.filter(([k]) => s[k]).length / PROC_STEPS.length * 100);
+  }
+  function implPct(r) {
+    const t = TYPES[r.type] || TYPES.subproject;
+    if (t.mode === 'physical') return Math.round(clamp(num(r.phys_pct) || 0));
+    const tg = num(r.target_qty) || 0, a = num(r.achieved_qty) || 0;
+    return tg > 0 ? Math.round(clamp(a / tg * 100)) : 0;
+  }
+  function globalPct(r) {
+    const p = procPct(r), i = implPct(r);
+    return p == null ? i : Math.round(W_PROC * p + W_IMPL * i);
+  }
+  function status(r) {
+    if (r.approved_once === false) return r.pending ? ['pending', 'Aguarda aprovação'] : ['rejected', 'Proposta rejeitada'];
+    if (r.flag === 'cancelled') return ['cancelled', 'Cancelada'];
+    if (r.flag === 'suspended') return ['suspended', 'Suspensa'];
+    const p = procPct(r), i = implPct(r);
+    if (i >= 100 && (p == null || p >= 100)) return ['done', 'Concluída'];
+    if (i > 0) return ['impl', 'Em implementação'];
+    if (p != null && p > 0 && p < 100) return ['proc', 'Em aquisição'];
+    if (p === 100) return ['ready', 'Pronta a iniciar'];
+    return ['new', 'Não iniciada'];
+  }
+
+  async function list() {
+    const s = await db.collection(COL).get();
+    return s.docs.map(d => ({ id: d.id, ...d.data() }));
+  }
+  const newId = () => db.collection(COL).doc().id;
+
+  // ---------- Fluxo de aprovação ----------
+  // Cada intervenção tem um responsável (responsible_uid) que aprova. Quem não
+  // é o responsável nem o Administrador geral só pode PROPOR alterações: ficam
+  // em "pending" até o responsável aprovar ou rejeitar.
+  const FIELDS = ['type', 'name', 'description', 'component', 'partner', 'flag', 'province', 'district_code', 'district', 'locality_code', 'locality', 'site', 'lat', 'lng', 'proc_applies', 'proc_steps', 'phys_pct', 'target_qty', 'achieved_qty', 'qty_unit', 'benef_target', 'benef_reached', 'women', 'men', 'youth', 'cost_planned', 'cost_spent', 'start_date', 'end_date', 'evidence'];
+  const pick = o => FIELDS.reduce((a, k) => { a[k] = o[k] === undefined ? null : o[k]; return a; }, {});
+  const isApproved = r => r.approved_once !== false;
+  const isApprover = (r, me) => !!me && (me.role === 'admin' || (!!r && r.responsible_uid === me.uid));
+  // valores a mostrar no formulário: proposta pendente > proposta rejeitada (só se nunca aprovada) > oficial
+  function formSource(r) {
+    if (!r) return null;
+    if (r.pending) return { ...r, ...r.pending };
+    if (r.approved_once === false && r.last_rejection && r.last_rejection.proposal) return { ...r, ...r.last_rejection.proposal };
+    return r;
+  }
+  const entry = (p, by, proposedBy) => ({ at: new Date().toISOString(), by: by || null, proposed_by: proposedBy || null, phys_pct: num(p.phys_pct), achieved_qty: num(p.achieved_qty), benef_reached: num(p.benef_reached), proc_pct: procPct(p), global_pct: globalPct(p) });
+  const CLEAR = { pending: null, pending_by: null, pending_by_email: null, pending_at: null };
+
+  const DIFF = [['name', 'Nome'], ['type', 'Tipo', v => (TYPES[v] || {}).label || v], ['description', 'Descrição'], ['partner', 'Parceiro'], ['flag', 'Estado excepcional', v => ({ suspended: 'Suspensa', cancelled: 'Cancelada' }[v] || 'Normal')], ['district', 'Distrito'], ['locality', 'Localidade'], ['site', 'Local exacto'], ['lat', 'Latitude'], ['lng', 'Longitude'],
+    ['proc_steps', 'Etapas de aquisição concluídas', v => PROC_STEPS.filter(([k]) => v && v[k]).map(x => x[1]).join(', ') || 'nenhuma'], ['phys_pct', 'Progresso físico (%)'], ['target_qty', 'Meta'], ['achieved_qty', 'Alcançado'], ['benef_target', 'Beneficiários — meta'], ['benef_reached', 'Beneficiários — alcançados'], ['women', 'Mulheres'], ['men', 'Homens'], ['youth', 'Jovens'], ['cost_planned', 'Custo previsto'], ['cost_spent', 'Custo executado'], ['start_date', 'Início'], ['end_date', 'Fim previsto'], ['evidence', 'Evidências (ficheiros)', v => (v || []).length]];
+  function diff(oldR, p) {
+    const out = [];
+    DIFF.forEach(([k, label, f]) => {
+      const fmt = v => { const x = f ? f(v) : v; return x == null || x === '' ? '—' : String(x); };
+      const a = fmt(oldR ? oldR[k] : null), b = fmt(p[k]);
+      if (a !== b) out.push([label, a, b]);
+    });
+    return out;
+  }
+  const mailUrl = () => ME.appBaseUrl() + 'intervencoes.html';
+  async function notify(to, subject, opts) { try { if (to) await ME.sendMail(to, subject, ME.emailTemplate({ ...opts, ctaLabel: 'Abrir intervenções', ctaUrl: mailUrl() })); } catch (e) { console.warn('E-mail não preparado:', e.message); } }
+
+  // Guardar: o responsável / admin grava directamente; os outros submetem proposta.
+  async function save(id, data, me, existing) {
+    const now = new Date().toISOString(), ref = db.collection(COL).doc(id);
+    const resp = { responsible_uid: data.responsible_uid, responsible_name: data.responsible_name, responsible_email: data.responsible_email };
+    const approver = me.role === 'admin' || (existing ? existing.responsible_uid === me.uid : data.responsible_uid === me.uid);
+    if (approver) {
+      const body = { ...pick(data), approved_once: true, ...CLEAR, last_rejection: null, updated_at: now, updated_by: me.name };
+      if (me.role === 'admin' || !existing) Object.assign(body, resp);
+      body.updates = [...((existing && existing.updates) || []), entry(data, me.name, null)];
+      if (!existing) body.created_at = now;
+      await ref.set(body, { merge: true });
+      return 'saved';
+    }
+    const proposal = { pending: pick(data), pending_by: me.name, pending_by_email: me.email || null, pending_at: now, updated_at: now, updated_by: me.name };
+    if (existing) await ref.update(proposal);
+    else await ref.set({ type: data.type, name: data.name, province: data.province, district_code: data.district_code, district: data.district, ...resp, approved_once: false, updates: [], created_at: now, ...proposal });
+    await notify(resp.responsible_email || (existing && existing.responsible_email), `Intervenção a aguardar a sua aprovação — ${data.name}`, {
+      title: 'Proposta a aguardar aprovação', intro: `${me.name} submeteu uma ${existing ? 'alteração' : 'nova intervenção'} da qual é o responsável pela aprovação.`,
+      rows: [['Intervenção', data.name], ['Tipo', (TYPES[data.type] || {}).label || ''], ['Local', [data.locality, data.district, data.province].filter(Boolean).join(', ')], ['Submetido por', me.name + (me.email ? ' (' + me.email + ')' : '')], ['Progresso global proposto', globalPct(data) + '%']] });
+    return 'submitted';
+  }
+  async function approve(r, me) {
+    const p = r.pending; if (!p) return;
+    const now = new Date().toISOString();
+    await db.collection(COL).doc(r.id).set({ ...p, approved_once: true, ...CLEAR, last_rejection: null, updates: [...(r.updates || []), entry(p, me.name, r.pending_by)], updated_at: now, updated_by: me.name }, { merge: true });
+    await notify(r.pending_by_email, `Proposta aprovada — ${p.name}`, { title: 'Proposta aprovada', intro: `${me.name} aprovou a sua proposta.`, rows: [['Intervenção', p.name], ['Progresso global', globalPct(p) + '%'], ['Aprovado por', me.name]] });
+  }
+  async function reject(r, reason, me) {
+    const now = new Date().toISOString();
+    await db.collection(COL).doc(r.id).update({ ...CLEAR, last_rejection: { at: now, by: me.name, reason: reason || '', proposed_by: r.pending_by || null, proposed_by_email: r.pending_by_email || null, proposal: r.pending || null }, updated_at: now, updated_by: me.name });
+    await notify(r.pending_by_email, `Proposta rejeitada — ${(r.pending || r).name}`, { title: 'Proposta rejeitada', accent: '#7A1921', intro: `${me.name} rejeitou a sua proposta.`, rows: [['Intervenção', (r.pending || r).name], ['Motivo', reason || '—'], ['Rejeitado por', me.name]], note: 'Abra a intervenção, corrija e submeta novamente.' });
+  }
+  async function remove(id) { await db.collection(COL).doc(id).delete(); }
+
+  function uploadFiles(id, fileList, onProgress) {
+    const files = Array.from(fileList || []).slice(0, MAX_FILES);
+    const skipped = files.filter(f => f.size > MAX_FILE).map(f => f.name);
+    const ok = files.filter(f => f.size <= MAX_FILE);
+    const total = ok.reduce((a, f) => a + f.size, 0) || 1, sent = ok.map(() => 0);
+    return Promise.all(ok.map((file, i) => new Promise((res, rej) => {
+      const path = `evidence/interventions/${id}/${Date.now()}-${i}-${file.name.replace(/[^\w.\-]+/g, '_')}`;
+      const t = storage.ref(path).put(file, { contentType: file.type || 'application/octet-stream' });
+      t.on('state_changed', s => { sent[i] = s.bytesTransferred; onProgress && onProgress(Math.round(sent.reduce((a, b) => a + b, 0) / total * 100)); }, rej, async () => {
+        try { res({ name: file.name, type: file.type, size: file.size, path, url: await t.snapshot.ref.getDownloadURL() }); } catch (e) { rej(e); }
+      });
+    }))).then(evidence => ({ evidence, skipped }));
+  }
+
+  function districts(prov) { return LOCATIONS.districts.filter(d => !prov || d.prov === prov); }
+  function localities(dcod) { return LOCATIONS.localities.filter(l => l.dcod === dcod); }
+  const provinces = () => [...new Set(LOCATIONS.districts.map(d => d.prov))];
+
+  return { TYPES, COMPONENTS, PROC_STEPS, W_PROC, W_IMPL, num, procPct, implPct, globalPct, status, list, newId, save, approve, reject, remove, diff, formSource, isApprover, isApproved, pick, uploadFiles, districts, localities, provinces, MAX_FILE };
+})();

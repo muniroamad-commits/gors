@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="pt-MZ">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Intervenções — GORS - MOZCOMMUNITY</title>
+<link rel="icon" href="img/logo-adin.jpg" type="image/jpeg">
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<style>
+  .tabs { display:flex; gap:6px; margin:18px 0 14px; flex-wrap:wrap; }
+  .tab { border:1px solid var(--line); background:var(--paper-raised); padding:8px 16px; border-radius:999px; cursor:pointer; font-weight:600; font-size:.88rem; color:var(--ink); }
+  .tab.on { background:var(--teal); color:#fff; border-color:var(--teal); }
+  .filters { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; }
+  .filters input, .filters select { width:auto; min-width:170px; padding:9px 10px; border:1px solid var(--line); border-radius:8px; font:inherit; background:#fff; }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin-bottom:18px; }
+  .stat { background:var(--paper-raised); border:1px solid var(--line); border-radius:var(--radius); padding:14px 16px; box-shadow:var(--shadow-card); }
+  .stat b { display:block; font-family:var(--font-display); font-size:1.7rem; color:var(--teal); line-height:1.1; }
+  .stat span { display:block; margin-top:4px; font-size:.78rem; color:var(--ink-muted); }
+  table.iv { width:100%; border-collapse:collapse; background:var(--paper-raised); border:1px solid var(--line); border-radius:10px; overflow:hidden; margin-bottom:20px; }
+  table.iv th { text-align:left; font-size:.72rem; text-transform:uppercase; letter-spacing:.05em; color:var(--ink-muted); padding:11px 12px; border-bottom:1px solid var(--line); font-family:var(--font-mono); font-weight:500; white-space:nowrap; }
+  table.iv td { padding:10px 12px; border-bottom:1px solid var(--line); font-size:.86rem; vertical-align:middle; }
+  table.iv tbody tr.click { cursor:pointer; } table.iv tbody tr.click:hover td { background:var(--teal-tint); }
+  table.iv td.n, table.iv th.n { text-align:right; }
+  .wrap { overflow-x:auto; }
+  .pbar { height:8px; min-width:70px; border-radius:99px; background:var(--line); overflow:hidden; } .pbar i { display:block; height:100%; background:var(--teal); }
+  .pl { font-size:.74rem; color:var(--ink-muted); }
+  .st { font-size:.74rem; font-weight:700; padding:3px 9px; border-radius:999px; white-space:nowrap; }
+  .st-done { background:#E3F1E8; color:#216B3E; } .st-impl { background:var(--gold-tint); color:#8A5F13; } .st-proc { background:#EAF0F5; color:#34546E; }
+  .st-pending { background:var(--gold-tint); color:#8A5F13; }
+  .st-ready { background:#EAF0F5; color:#34546E; } .st-pend { background:var(--gold-tint); color:#8A5F13; } .st-rejected { background:var(--brick-tint); color:var(--brick); }
+  .st-new { background:#ECECEC; color:#55606A; } .st-suspended { background:var(--brick-tint); color:var(--brick); } .st-cancelled { background:#ECECEC; color:#55606A; text-decoration:line-through; }
+  #map { height:540px; border-radius:10px; border:1px solid var(--line); }
+  .overlay { position:fixed; inset:0; background:rgba(24,36,48,.55); z-index:100; display:none; overflow:auto; padding:0 12px; }
+  .overlay.open { display:block; }
+  .dialog { background:var(--paper); max-width:820px; margin:0 auto; min-height:100%; border-radius:0; box-shadow:var(--shadow-raised); }
+  .dialog header { display:flex; justify-content:space-between; gap:12px; align-items:center; padding:16px 22px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--paper); z-index:2; }
+  .dialog header h3 { margin:0; color:var(--teal); }
+  .dialog .body { padding:18px 22px 6px; }
+  .dialog footer { display:flex; gap:8px; justify-content:flex-end; padding:14px 22px; border-top:1px solid var(--line); position:sticky; bottom:0; background:var(--paper); }
+  .dialog .field input, .dialog .field select, .dialog .field textarea { width:100%; padding:10px; border:1px solid var(--line); border-radius:8px; font:inherit; background:#fff; }
+  .grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
+  .steps label { display:flex; gap:10px; align-items:center; padding:6px 0; border-bottom:1px solid var(--line); font-size:.9rem; }
+  .steps label input[type=checkbox] { width:auto; } .steps label span { flex:1; } .steps input[type=date] { width:auto; }
+  .note { background:var(--gold-tint); border:1px solid #F0D9AE; border-radius:8px; padding:10px 12px; font-size:.84rem; margin-bottom:14px; }
+  .calc { background:var(--teal-tint); border-radius:8px; padding:10px 14px; font-size:.9rem; margin:10px 0 18px; }
+  .hidden { display:none !important; }
+  .diff { width:100%; border-collapse:collapse; font-size:.85rem; margin:8px 0 14px; } .diff th,.diff td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; } .diff td.o { color:var(--ink-muted); text-decoration:line-through; } .diff td.nw { font-weight:700; }
+  .denied { max-width:520px; margin:60px auto; text-align:center; }
+  @media (max-width:700px){ .form-row,.grid3{ grid-template-columns:1fr; } #map{height:380px;} }
+</style>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="container">
+    <a href="index.html" class="brand">
+      <span class="brand-mark"><img src="img/logo-adin.jpg" alt="Logótipo ADIN"></span>
+      <span class="brand-name">GORS - MOZCOMMUNITY<small>Monitoria de Indicadores — ADIN</small></span>
+    </a>
+    <button class="nav-toggle" id="nav-toggle" aria-label="Abrir menu" aria-expanded="false">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+    </button>
+    <nav class="main-nav">
+      <a href="dashboard.html">Indicadores</a>
+      <a href="intervencoes.html" class="is-active">Intervenções</a>
+      <a href="relatorios.html">Relatórios</a>
+      <a href="approvals.html" id="approvals-link" style="display:none;">Aprovações</a>
+      <a href="users.html" id="users-link" style="display:none;">Utilizadores</a>
+      <span class="small-note" id="admin-name-label" style="margin-right:8px;"></span>
+      <a href="#" id="logout-link">Sair</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main-area" style="display:none;">
+  <section>
+    <div class="container">
+      <span class="eyebrow">Acompanhamento no terreno</span>
+      <h1 style="font-size:clamp(1.6rem,3vw,2.1rem)">Intervenções</h1>
+      <p class="lead" style="max-width:75ch">Sub-projectos comunitários, infra-estruturas públicas, transferências monetárias, subvenções e apoio a VBG: características, localização, estado de aquisição e implementação (%) e beneficiários.</p>
+      <div class="filters" style="margin-top:6px">
+        <button class="btn btn-primary btn-sm" id="new-btn" style="display:none;">+ Nova intervenção</button>
+        <button class="btn btn-secondary btn-sm" id="csv-btn">Exportar CSV</button>
+      </div>
+      <div class="filters">
+        <input type="search" id="f-q" placeholder="Pesquisar…">
+        <select id="f-type"></select><select id="f-prov"></select><select id="f-dist"></select><select id="f-status"></select>
+      </div>
+      <div class="tabs"><button class="tab on" data-tab="resumo">Resumo</button><button class="tab" data-tab="lista">Lista</button><button class="tab" data-tab="mapa">Mapa</button></div>
+      <div id="v-resumo"></div>
+      <div id="v-lista" class="hidden"></div>
+      <div id="v-mapa" class="hidden"><div id="map"></div><p class="pl" id="map-note" style="margin-top:8px"></p></div>
+    </div>
+  </section>
+</main>
+
+<div class="overlay" id="overlay"><div class="dialog" id="dialog"></div></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script src="js/firebase-config.js"></script>
+<script src="js/store.js"></script>
+<script src="js/locations.js"></script>
+<script src="js/interventions.js"></script>
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = v => v == null ? '—' : Number(v).toLocaleString('pt-PT');
+const money = v => v == null || v === '' ? '—' : 'US$ ' + Number(v).toLocaleString('pt-PT');
+let me = null, users = [], rows = [], tab = 'resumo', W = null, map = null, layer = null;
+const canEdit = () => me && (me.role === 'admin' || me.role === 'submitter');
+const isAdmin = () => me && me.role === 'admin';
+const T = IV.TYPES;
+const F = { q: '', type: '', prov: '', dist: '', status: '' };
+const STATUS = { new: 'Não iniciada', ready: 'Pronta a iniciar', proc: 'Em aquisição', impl: 'Em implementação', done: 'Concluída', suspended: 'Suspensa', cancelled: 'Cancelada', pending: 'Aguarda aprovação', rejected: 'Proposta rejeitada' };
+
+ME.onAuthChange(async admin => {
+  if (!admin) { location.href = 'index.html'; return; }
+  if (admin.noProfile) { alert('A tua conta não tem permissões configuradas nesta plataforma.'); await ME.adminLogout(); location.href = 'index.html'; return; }
+  me = admin;
+  $('#admin-name-label').textContent = admin.name;
+  if (isAdmin()) { $('#approvals-link').style.display = ''; $('#users-link').style.display = ''; }
+  if (canEdit()) $('#new-btn').style.display = '';
+  $('#main-area').style.display = 'block';
+  try { users = (await ME.listAdminUsers()).filter(u => u.role === 'admin' || u.role === 'submitter'); } catch (e) { console.warn(e); }
+  setupFilters();
+  await load();
+});
+$('#logout-link').addEventListener('click', e => { e.preventDefault(); ME.adminLogout().then(() => location.href = 'index.html'); });
+$('#nav-toggle').addEventListener('click', () => { const n = $('.main-nav'); const o = n.classList.toggle('is-open'); $('#nav-toggle').setAttribute('aria-expanded', String(o)); });
+
+async function load() {
+  try { rows = await IV.list(); } catch (e) { console.error(e); alert('Não foi possível carregar as intervenções: ' + e.message); rows = []; }
+  rows.sort((a, b) => String(a.name).localeCompare(String(b.name), 'pt'));
+  renderAll();
+}
+function setupFilters() {
+  const o = (obj, blank) => `<option value="">${blank}</option>` + Object.entries(obj).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join('');
+  $('#f-type').innerHTML = o(Object.fromEntries(Object.entries(T).map(([k, v]) => [k, v.label])), 'Todos os tipos');
+  $('#f-prov').innerHTML = o(Object.fromEntries(IV.provinces().map(p => [p, p])), 'Todas as províncias');
+  $('#f-status').innerHTML = o({ mine: 'Para a minha aprovação', ...STATUS }, 'Todos os estados');
+  fillDist();
+  $('#f-q').oninput = e => { F.q = e.target.value; renderAll(); };
+  $('#f-type').onchange = e => { F.type = e.target.value; renderAll(); };
+  $('#f-prov').onchange = e => { F.prov = e.target.value; F.dist = ''; fillDist(); renderAll(); };
+  $('#f-dist').onchange = e => { F.dist = e.target.value; renderAll(); };
+  $('#f-status').onchange = e => { F.status = e.target.value; renderAll(); };
+  document.querySelectorAll('.tab').forEach(b => b.onclick = () => { tab = b.dataset.tab; renderAll(); });
+  $('#new-btn').onclick = () => openForm(null);
+  $('#csv-btn').onclick = exportCsv;
+}
+function fillDist() {
+  $('#f-dist').innerHTML = '<option value="">Todos os distritos</option>' + IV.districts(F.prov).map(d => `<option value="${d.cod}">${esc(d.name)}${F.prov ? '' : ' (' + esc(d.prov) + ')'}</option>`).join('');
+  $('#f-dist').value = F.dist;
+}
+const statusOk = r => !F.status || (F.status === 'pending' ? !!r.pending : F.status === 'mine' ? (!!r.pending && IV.isApprover(r, me)) : IV.status(r)[0] === F.status);
+const filtered = () => rows.filter(r => (!F.type || r.type === F.type) && (!F.prov || r.province === F.prov) && (!F.dist || r.district_code === F.dist) && statusOk(r)
+  && (!F.q || (r.name + ' ' + (r.description || '') + ' ' + (r.locality || '') + ' ' + (r.partner || '')).toLowerCase().includes(F.q.toLowerCase())));
+
+function bar(p) { return p == null ? '<span class="pl">n/a</span>' : `<div class="pbar"><i style="width:${p}%"></i></div><span class="pl">${p}%</span>`; }
+const stChip = r => { const [k, l] = IV.status(r); return `<span class="st st-${k}">${l}</span>`; };
+const place = r => [r.locality || r.site, r.district, r.province].filter(Boolean).join(' · ') || '—';
+
+function renderAll() {
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  ['resumo', 'lista', 'mapa'].forEach(t => $('#v-' + t).classList.toggle('hidden', t !== tab));
+  const list = filtered();
+  if (tab === 'resumo') renderResumo(list); else if (tab === 'lista') renderLista(list); else renderMapa(list);
+}
+const avg = a => a.length ? Math.round(a.reduce((s, x) => s + x, 0) / a.length) : 0;
+
+function renderResumo(list) {
+  const myPend = rows.filter(r => r.pending && IV.isApprover(r, me)).length;
+  const active = list.filter(r => IV.isApproved(r) && r.flag !== 'cancelled');
+  const reached = active.reduce((s, r) => s + (IV.num(r.benef_reached) || 0), 0), target = active.reduce((s, r) => s + (IV.num(r.benef_target) || 0), 0);
+  const women = active.reduce((s, r) => s + (IV.num(r.women) || 0), 0);
+  const done = active.filter(r => IV.status(r)[0] === 'done').length;
+  const grp = (keyFn, labelFn) => { const m = {}; active.forEach(r => { const k = keyFn(r) || '—'; (m[k] = m[k] || []).push(r); }); return Object.entries(m).sort((a, b) => b[1].length - a[1].length).map(([k, rs]) => ({ k, label: labelFn(k, rs[0]), rs })); };
+  const tbl = (head, g) => `<div class="wrap"><table class="iv"><thead><tr><th>${head}</th><th class="n">Nº</th><th class="n">Concluídas</th><th>Aquisição</th><th>Implementação</th><th>Global</th><th class="n">Beneficiários</th></tr></thead><tbody>${g.map(({ label, rs }) => { const pp = rs.map(IV.procPct).filter(x => x != null); return `<tr><td>${esc(label)}</td><td class="n">${rs.length}</td><td class="n">${rs.filter(r => IV.status(r)[0] === 'done').length}</td><td>${bar(pp.length ? avg(pp) : null)}</td><td>${bar(avg(rs.map(IV.implPct)))}</td><td>${bar(avg(rs.map(IV.globalPct)))}</td><td class="n">${fmt(rs.reduce((s, r) => s + (IV.num(r.benef_reached) || 0), 0))}</td></tr>`; }).join('') || '<tr><td colspan="7" class="pl">Sem dados.</td></tr>'}</tbody></table></div>`;
+  $('#v-resumo').innerHTML = `${myPend ? `<div class="note" style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><span>Tem <b>${myPend}</b> proposta(s) à espera da sua aprovação.</span><button class="btn btn-primary btn-sm" id="go-mine">Ver propostas</button></div>` : ''}<div class="stats">
+    <div class="stat"><b>${active.length}</b><span>Intervenções aprovadas</span></div>
+    <div class="stat"><b>${rows.filter(r => r.pending).length}</b><span>Propostas por aprovar</span></div>
+    <div class="stat"><b>${done}</b><span>Concluídas</span></div>
+    <div class="stat"><b>${avg(active.map(IV.globalPct))}%</b><span>Progresso médio global</span></div>
+    <div class="stat"><b>${fmt(reached)}</b><span>Beneficiários alcançados${target ? ' (meta ' + fmt(target) + ')' : ''}</span></div>
+    <div class="stat"><b>${reached ? Math.round(women / reached * 100) : 0}%</b><span>Mulheres entre os beneficiários</span></div></div>
+    <h3>Por tipo</h3>${tbl('Tipo', grp(r => r.type, k => (T[k] || { label: k }).label))}
+    <h3>Por distrito</h3>${tbl('Distrito', grp(r => r.district_code, (k, r) => r ? r.district + ' (' + r.province + ')' : k))}`;
+  const gm = $('#go-mine'); if (gm) gm.onclick = () => { F.status = 'mine'; $('#f-status').value = 'mine'; tab = 'lista'; renderAll(); };
+}
+function renderLista(list) {
+  $('#v-lista').innerHTML = `<div class="wrap"><table class="iv"><thead><tr><th>Intervenção</th><th>Tipo</th><th>Local</th><th>Aquisição</th><th>Implementação</th><th>Global</th><th class="n">Benef.</th><th>Estado / responsável</th></tr></thead><tbody>${list.map(r => `<tr class="click" data-id="${esc(r.id)}"><td><b>${esc(r.name)}</b></td><td>${esc((T[r.type] || {}).label || r.type)}</td><td>${esc(place(r))}</td><td>${bar(IV.procPct(r))}</td><td>${bar(IV.implPct(r))}</td><td>${bar(IV.globalPct(r))}</td><td class="n">${fmt(IV.num(r.benef_reached))}</td><td>${stChip(r)}${r.pending && IV.isApproved(r) ? ' <span class="st st-pend">⏳ Alteração por aprovar</span>' : ''}<br><span class="pl">Resp.: ${esc(r.responsible_name || '—')}</span></td></tr>`).join('') || '<tr><td colspan="8" class="pl">Sem intervenções. ' + (canEdit() ? 'Use "+ Nova intervenção".' : '') + '</td></tr>'}</tbody></table></div><p class="pl">${list.length} registo(s)</p>`;
+  $('#v-lista').querySelectorAll('tr.click').forEach(tr => tr.onclick = () => openForm(tr.dataset.id));
+}
+function renderMapa(list) {
+  const pts = list.filter(r => IV.isApproved(r) && IV.num(r.lat) != null && IV.num(r.lng) != null && (T[r.type] || {}).gps);
+  $('#map-note').textContent = `${pts.length} intervenção(ões) com coordenadas. Transferências, subvenções e apoio a VBG não são mostrados no mapa, por protecção dos beneficiários.`;
+  if (!window.L) { $('#map').innerHTML = '<p class="pl" style="padding:20px">Não foi possível carregar o mapa (sem ligação à internet).</p>'; return; }
+  if (!map) { map = L.map('map').setView([-13.2, 38.5], 6); L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' }).addTo(map); }
+  if (layer) layer.remove(); layer = L.layerGroup().addTo(map);
+  const col = { subproject: '#9D212B', infra: '#FAA842' };
+  pts.forEach(r => L.circleMarker([IV.num(r.lat), IV.num(r.lng)], { radius: 9, color: '#fff', weight: 2, fillColor: col[r.type] || '#9D212B', fillOpacity: .9 }).addTo(layer)
+    .bindPopup(`<b>${esc(r.name)}</b><br>${esc(place(r))}<br>${esc(IV.status(r)[1])} — global ${IV.globalPct(r)}%<br>Benef.: ${fmt(IV.num(r.benef_reached))}`));
+  setTimeout(() => { map.invalidateSize(); if (pts.length) map.fitBounds(pts.map(r => [IV.num(r.lat), IV.num(r.lng)]), { padding: [40, 40], maxZoom: 12 }); }, 50);
+}
+function exportCsv() {
+  const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  const head = ['Responsável', 'Intervenção', 'Tipo', 'Componente', 'Parceiro', 'Província', 'Distrito', 'Localidade', 'Local', 'Latitude', 'Longitude', 'Aquisição %', 'Implementação %', 'Global %', 'Estado', 'Meta beneficiários', 'Beneficiários alcançados', 'Mulheres', 'Homens', 'Jovens', 'Custo previsto', 'Custo executado', 'Início', 'Fim'];
+  const body = filtered().filter(IV.isApproved).map(r => [r.responsible_name, r.name, (T[r.type] || {}).label, r.component, r.partner, r.province, r.district, r.locality, r.site, r.lat, r.lng, IV.procPct(r) ?? '', IV.implPct(r), IV.globalPct(r), IV.status(r)[1], r.benef_target, r.benef_reached, r.women, r.men, r.youth, r.cost_planned, r.cost_spent, r.start_date, r.end_date]);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + [head, ...body].map(x => x.map(q).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' })); a.download = 'intervencoes.csv'; a.click();
+}
+
+// ---------- formulário ----------
+let SRC = null;
+function openForm(id) {
+  const src = id ? rows.find(r => r.id === id) : null; SRC = src;
+  W = src ? JSON.parse(JSON.stringify(IV.formSource(src))) : { responsible_uid: isAdmin() ? me.uid : '', responsible_name: isAdmin() ? me.name : '', responsible_email: isAdmin() ? (me.email || '') : '', type: 'subproject', name: '', description: '', component: IV.COMPONENTS[2], partner: '', province: '', district_code: '', district: '', locality_code: '', locality: '', site: '', lat: '', lng: '', cost_planned: '', cost_spent: '', start_date: '', end_date: '', flag: '', proc_applies: T.subproject.proc, proc_steps: {}, phys_pct: '', target_qty: '', achieved_qty: '', qty_unit: '', benef_target: '', benef_reached: '', women: '', men: '', youth: '', evidence: [], updates: [] };
+  W._id = src ? src.id : IV.newId(); W._new = !src;
+  drawForm(); $('#overlay').classList.add('open');
+}
+function closeForm() { $('#overlay').classList.remove('open'); W = null; }
+function drawForm() {
+  const review = !!(SRC && SRC.pending && IV.isApprover(SRC, me));
+  const dis = (canEdit() && !review) ? '' : ' disabled', t = T[W.type] || T.subproject, phys = t.mode === 'physical';
+  const approver = SRC ? IV.isApprover(SRC, me) : (isAdmin() || W.responsible_uid === me.uid);
+  const respDis = (canEdit() && !review && (isAdmin() || !SRC)) ? '' : ' disabled';
+  const respName = W.responsible_name || (SRC && SRC.responsible_name) || '—';
+  let banner = '';
+  if (review) banner = `<div class="note"><b>Proposta de ${esc(SRC.pending_by || '—')}</b> (${esc((SRC.pending_at || '').slice(0, 10))}) à espera da sua aprovação.${IV.diff(IV.isApproved(SRC) ? SRC : null, SRC.pending).length ? `<table class="diff"><thead><tr><th>Campo</th><th>Antes</th><th>Proposto</th></tr></thead><tbody>${IV.diff(IV.isApproved(SRC) ? SRC : null, SRC.pending).map(([l, a, b]) => `<tr><td>${esc(l)}</td><td class="o">${esc(a)}</td><td class="nw">${esc(b)}</td></tr>`).join('')}</tbody></table>` : ''}</div>`;
+  else if (SRC && SRC.pending) banner = `<div class="note">A sua proposta aguarda a aprovação de <b>${esc(respName)}</b>. Pode ainda corrigi-la e submeter de novo.</div>`;
+  else if (SRC && SRC.last_rejection) banner = `<div class="note" style="background:var(--brick-tint);border-color:#E6BDBA"><b>Proposta rejeitada</b> por ${esc(SRC.last_rejection.by || '')} (${esc((SRC.last_rejection.at || '').slice(0, 10))}): ${esc(SRC.last_rejection.reason || 'sem motivo indicado')}</div>`;
+  else if (canEdit() && !approver) banner = `<div class="note">As alterações serão enviadas ao responsável (<b>${esc(respName)}</b>) para aprovação.</div>`;
+  const provs = IV.provinces(), dists = IV.districts(W.province), locs = W.district_code ? IV.localities(W.district_code) : [];
+  const opt = (arr, sel, f) => arr.map(x => { const [v, l] = f(x); return `<option value="${esc(v)}"${v === sel ? ' selected' : ''}>${esc(l)}</option>`; }).join('');
+  const p = IV.procPct(W), i = IV.implPct(W), g = IV.globalPct(W);
+  $('#dialog').innerHTML = `<header><h3>${W._new ? 'Nova intervenção' : esc(W.name)}</h3><button class="btn btn-ghost btn-sm" data-a="close">✕</button></header><div class="body">
+  ${banner}
+  <div class="form-row"><div class="field"><label>Tipo</label><select data-k="type" data-re="1"${dis}>${opt(Object.keys(T), W.type, k => [k, T[k].label])}</select></div>
+  <div class="field"><label>Componente</label><select data-k="component"${dis}>${opt(IV.COMPONENTS, W.component, c => [c, c])}</select></div></div>
+  <div class="field"><label>Nome da intervenção <span class="required">*</span></label><input data-k="name" value="${esc(W.name)}" placeholder="${phys ? 'Ex.: Ampliação da escola primária de …' : 'Ex.: Transferências monetárias — 1.º ciclo'}"${dis}></div>
+  <div class="field"><label>Responsável pela aprovação <span class="required">*</span></label><select data-k="responsible_uid" data-re="1"${respDis}><option value="">— escolher —</option>${users.map(u => `<option value="${esc(u.uid)}"${u.uid === W.responsible_uid ? ' selected' : ''}>${esc(u.name || u.email || u.uid)} (${u.role === 'admin' ? 'administrador' : 'equipa de reporte'})</option>`).join('')}</select><div class="hint">Esta pessoa aprova todas as actualizações desta intervenção.</div></div>
+  <div class="field"><label>Características / descrição</label><textarea rows="3" data-k="description"${dis}>${esc(W.description || '')}</textarea></div>
+  <div class="form-row"><div class="field"><label>Parceiro / implementador</label><input data-k="partner" value="${esc(W.partner || '')}"${dis}></div>
+  <div class="field"><label>Estado excepcional</label><select data-k="flag" data-re="1"${dis}>${opt([['', 'Normal'], ['suspended', 'Suspensa'], ['cancelled', 'Cancelada']], W.flag || '', x => x)}</select></div></div>
+  <div class="form-section-title">Localização</div>
+  ${t.sensitive ? '<div class="note">Apoio a VBG: registe apenas o <b>distrito</b>. Não registe locais exactos nem dados de pessoas.</div>' : ''}
+  <div class="grid3"><div class="field"><label>Província <span class="required">*</span></label><select data-k="province" data-re="1"${dis}><option value="">—</option>${opt(provs, W.province, x => [x, x])}</select></div>
+  <div class="field"><label>Distrito <span class="required">*</span></label><select data-k="district_code" data-re="1"${dis}><option value="">—</option>${opt(dists, W.district_code, d => [d.cod, d.name])}</select></div>
+  <div class="field"><label>Localidade</label><select data-k="locality_code" data-re="1"${dis}><option value="">—</option>${opt(locs, W.locality_code, l => [l.cod, l.name])}</select></div></div>
+  ${t.gps ? `<div class="grid3"><div class="field"><label>Comunidade / local exacto</label><input data-k="site" value="${esc(W.site || '')}"${dis}></div><div class="field"><label>Latitude</label><input data-k="lat" value="${esc(W.lat)}" placeholder="-12.9734"${dis}></div><div class="field"><label>Longitude</label><input data-k="lng" value="${esc(W.lng)}" placeholder="40.5178"${dis}></div></div>` : ''}
+  <div class="form-section-title">Aquisição</div>
+  <label style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><input type="checkbox" data-k="proc_applies" data-re="1" style="width:auto"${W.proc_applies ? ' checked' : ''}${dis}> Esta intervenção tem processo de aquisição</label>
+  ${W.proc_applies ? `<div class="steps">${IV.PROC_STEPS.map(([k, l]) => `<label><input type="checkbox" data-step="${k}" data-re="1"${W.proc_steps && W.proc_steps[k] ? ' checked' : ''}${dis}><span>${l}</span><input type="date" data-stepdate="${k}" value="${esc((W.proc_steps && W.proc_steps[k]) && W.proc_steps[k] !== true ? W.proc_steps[k] : '')}"${dis}></label>`).join('')}</div>` : ''}
+  <div class="form-section-title">Implementação</div>
+  ${phys ? `<div class="field"><label>Progresso físico (%) — confirmado pelo fiscal / engenheiro</label><input type="number" min="0" max="100" data-k="phys_pct" data-re="1" value="${esc(W.phys_pct)}"${dis}></div>`
+          : `<div class="form-row"><div class="field"><label>Meta (${esc(t.unit)})</label><input type="number" min="0" data-k="target_qty" data-re="1" value="${esc(W.target_qty)}"${dis}></div><div class="field"><label>Alcançado (${esc(t.unit)})</label><input type="number" min="0" data-k="achieved_qty" data-re="1" value="${esc(W.achieved_qty)}"${dis}></div></div>`}
+  <div class="calc"><b>Aquisição:</b> ${p == null ? 'não se aplica' : p + '%'} · <b>Implementação:</b> ${i}% · <b>Global:</b> ${g}% <span class="pl">(${p == null ? 'só implementação' : Math.round(IV.W_PROC * 100) + '% aquisição + ' + Math.round(IV.W_IMPL * 100) + '% implementação'})</span></div>
+  <div class="form-section-title">Beneficiários</div>
+  <div class="grid3"><div class="field"><label>Meta</label><input type="number" min="0" data-k="benef_target" value="${esc(W.benef_target)}"${dis}></div><div class="field"><label>Alcançados</label><input type="number" min="0" data-k="benef_reached" value="${esc(W.benef_reached)}"${dis}></div><div class="field"><label>Jovens (entre alcançados)</label><input type="number" min="0" data-k="youth" value="${esc(W.youth)}"${dis}></div></div>
+  <div class="form-row"><div class="field"><label>Mulheres</label><input type="number" min="0" data-k="women" value="${esc(W.women)}"${dis}></div><div class="field"><label>Homens</label><input type="number" min="0" data-k="men" value="${esc(W.men)}"${dis}></div></div>
+  <div class="form-section-title">Custos e datas</div>
+  <div class="form-row"><div class="field"><label>Custo previsto (US$)</label><input type="number" min="0" data-k="cost_planned" value="${esc(W.cost_planned)}"${dis}></div><div class="field"><label>Custo executado (US$)</label><input type="number" min="0" data-k="cost_spent" value="${esc(W.cost_spent)}"${dis}></div></div>
+  <div class="form-row"><div class="field"><label>Início</label><input type="date" data-k="start_date" value="${esc(W.start_date)}"${dis}></div><div class="field"><label>Fim previsto</label><input type="date" data-k="end_date" value="${esc(W.end_date)}"${dis}></div></div>
+  <div class="form-section-title">Evidências</div>
+  ${(W.evidence || []).map((e, n) => `<p><a href="${esc(e.url)}" target="_blank" rel="noopener">${esc(e.name)}</a> <span class="pl">${Math.round(e.size / 1024)} KB</span> ${canEdit() ? `<button class="btn btn-ghost btn-sm" data-a="delev" data-n="${n}">✕</button>` : ''}</p>`).join('') || '<p class="pl">Sem ficheiros.</p>'}
+  ${canEdit() ? '<input type="file" id="ev-file" multiple><div class="pl" id="ev-prog"></div><p class="pl">Até 5 ficheiros de cada vez, máx. 25 MB cada. Fotos e documentos do estado da obra ou da actividade.</p>' : ''}
+  ${(W.updates || []).length ? `<div class="form-section-title">Histórico de progresso</div><div class="wrap"><table class="iv"><thead><tr><th>Data</th><th>Por</th><th class="n">Aquis. %</th><th class="n">Físico %</th><th class="n">Alcançado</th><th class="n">Benef.</th><th class="n">Global %</th></tr></thead><tbody>${W.updates.slice().reverse().map(u => `<tr><td>${esc((u.at || '').slice(0, 10))}</td><td>${esc(u.by || '')}</td><td class="n">${u.proc_pct ?? '—'}</td><td class="n">${u.phys_pct ?? '—'}</td><td class="n">${fmt(u.achieved_qty)}</td><td class="n">${fmt(u.benef_reached)}</td><td class="n">${u.global_pct ?? '—'}</td></tr>`).join('')}</tbody></table></div>` : ''}
+  </div><footer>${!W._new && isAdmin() ? '<button class="btn btn-secondary" data-a="del" style="margin-right:auto;color:var(--brick)">Apagar</button>' : ''}<button class="btn btn-secondary" data-a="close">${canEdit() && !review ? 'Cancelar' : 'Fechar'}</button>${review ? '<button class="btn btn-secondary" data-a="reject" style="color:var(--brick)">Rejeitar</button><button class="btn btn-primary" data-a="approve">Aprovar</button>' : (canEdit() ? `<button class="btn btn-primary" data-a="save">${approver ? 'Guardar' : 'Submeter para aprovação'}</button>` : '')}</footer>`;
+}
+$('#dialog').addEventListener('input', e => {
+  const t = e.target; if (!W) return;
+  if (t.dataset.k) {
+    const k = t.dataset.k; W[k] = t.type === 'checkbox' ? t.checked : t.value;
+    if (k === 'responsible_uid') { const u = users.find(x => x.uid === W.responsible_uid); W.responsible_name = u ? (u.name || u.email || '') : ''; W.responsible_email = u ? (u.email || '') : ''; }
+    if (k === 'type') { const d = T[W.type]; W.proc_applies = d.proc; if (!d.gps) { W.lat = ''; W.lng = ''; W.site = ''; } }
+    if (k === 'province') { W.district_code = ''; W.district = ''; W.locality_code = ''; W.locality = ''; }
+    if (k === 'district_code') { const d = LOCATIONS.districts.find(x => x.cod === W.district_code); W.district = d ? d.name : ''; W.locality_code = ''; W.locality = ''; }
+    if (k === 'locality_code') { const l = LOCATIONS.localities.find(x => x.cod === W.locality_code); W.locality = l ? l.name : ''; }
+    if (t.dataset.re) { const y = $('.dialog').scrollTop, b = document.querySelector('#overlay').scrollTop; drawForm(); document.querySelector('#overlay').scrollTop = b; }
+  } else if (t.dataset.step) {
+    W.proc_steps = W.proc_steps || {}; W.proc_steps[t.dataset.step] = t.checked ? (W.proc_steps[t.dataset.step] || true) : false; keepScroll();
+  } else if (t.dataset.stepdate) {
+    W.proc_steps = W.proc_steps || {}; W.proc_steps[t.dataset.stepdate] = t.value || (W.proc_steps[t.dataset.stepdate] ? true : false);
+    if (t.value) { const cb = document.querySelector(`[data-step="${t.dataset.stepdate}"]`); if (cb) cb.checked = true; }
+  }
+});
+function keepScroll() { const b = $('#overlay').scrollTop; drawForm(); $('#overlay').scrollTop = b; }
+$('#dialog').addEventListener('change', async e => {
+  if (e.target.id !== 'ev-file') return;
+  const files = e.target.files; if (!files.length) return;
+  try {
+    const { evidence, skipped } = await IV.uploadFiles(W._id, files, p => { const el = $('#ev-prog'); if (el) el.textContent = 'A enviar… ' + p + '%'; });
+    W.evidence = [...(W.evidence || []), ...evidence]; if (skipped.length) alert('Ignorados (acima de 25 MB): ' + skipped.join(', '));
+    keepScroll();
+  } catch (err) { alert('Falha no envio: ' + err.message); }
+});
+$('#dialog').addEventListener('click', async e => {
+  const b = e.target.closest('[data-a]'); if (!b) return;
+  const a = b.dataset.a;
+  if (a === 'close') return closeForm();
+  if (a === 'delev') { const ev = W.evidence[+b.dataset.n]; if (!confirm('Remover "' + ev.name + '"?')) return; try { await storage.ref(ev.path).delete(); } catch (x) { } W.evidence.splice(+b.dataset.n, 1); return keepScroll(); }
+  if (a === 'del') { if (!confirm('Apagar esta intervenção?')) return; await IV.remove(W._id); closeForm(); await load(); return; }
+  if (a === 'approve') { if (!confirm('Aprovar esta proposta? Os valores passam a ser os oficiais.')) return; b.disabled = true; try { await IV.approve(SRC, me); closeForm(); await load(); } catch (err) { console.error(err); alert('Erro: ' + err.message); b.disabled = false; } return; }
+  if (a === 'reject') { const reason = prompt('Motivo da rejeição (será enviado a quem submeteu):'); if (reason === null) return; if (!reason.trim()) return alert('Indique o motivo da rejeição.'); b.disabled = true; try { await IV.reject(SRC, reason.trim(), me); closeForm(); await load(); } catch (err) { console.error(err); alert('Erro: ' + err.message); b.disabled = false; } return; }
+  if (a === 'save') {
+    if (!W.responsible_uid) return alert('Escolha o responsável pela aprovação.');
+    if (!String(W.name).trim()) return alert('Indique o nome da intervenção.');
+    if (!W.province || !W.district_code) return alert('Indique a província e o distrito.');
+    const pc = IV.num(W.phys_pct); if (pc != null && (pc < 0 || pc > 100)) return alert('O progresso físico deve estar entre 0 e 100.');
+    if ((IV.num(W.women) || 0) + (IV.num(W.men) || 0) > (IV.num(W.benef_reached) || 0) && IV.num(W.benef_reached) != null) return alert('Mulheres + homens não pode exceder os beneficiários alcançados.');
+    const t = T[W.type]; const body = { ...W }; delete body._id; delete body._new;
+    body.proc_steps = W.proc_applies ? body.proc_steps : {};
+    ['cost_planned', 'cost_spent', 'phys_pct', 'target_qty', 'achieved_qty', 'benef_target', 'benef_reached', 'women', 'men', 'youth', 'lat', 'lng'].forEach(k => body[k] = IV.num(body[k]));
+    if (!t.gps) { body.lat = null; body.lng = null; body.site = ''; }
+    body.qty_unit = t.unit || '';
+    b.disabled = true;
+    try { const res = await IV.save(W._id, body, me, SRC); const who = W.responsible_name; closeForm(); await load(); if (res === 'submitted') alert('Proposta enviada. Aguarda a aprovação de ' + who + '.'); } catch (err) { console.error(err); alert('Erro ao guardar: ' + err.message); b.disabled = false; }
+  }
+});
+$('#overlay').addEventListener('click', e => { if (e.target.id === 'overlay') closeForm(); });
+</script>
+</body>
+</html>

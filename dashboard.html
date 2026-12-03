@@ -85,6 +85,7 @@
     </button>
     <nav class="main-nav">
       <a href="dashboard.html" class="is-active">Indicadores</a>
+      <a href="intervencoes.html">Intervenções</a>
       <a href="relatorios.html">Relatórios</a>
       <a href="approvals.html" id="approvals-link" style="display:none;">Aprovações</a>
       <a href="users.html" id="users-link" style="display:none;">Utilizadores</a>
@@ -328,7 +329,7 @@ async function loadIndicators() {
       <div class="stat-card is-bad"><div class="stat-num">${counts.atraso}</div><div class="stat-label">🔴 Em atraso</div></div>
       <div class="stat-card is-warn"><div class="stat-num">${counts.prazo}</div><div class="stat-label">🟡 Dentro do prazo</div></div>
       <div class="stat-card is-good"><div class="stat-num">${counts.alcancada}</div><div class="stat-label">🟢 Meta alcançada</div></div>
-      <div class="stat-card"><div class="stat-num">${avg}%</div><div class="stat-label">Progresso médio</div></div>
+      <div class="stat-card"><div class="stat-num">${avg}%</div><div class="stat-label">Progresso geral</div></div>
       ${currentAdmin.role === 'admin' ? '<a href="approvals.html" class="stat-card" style="text-decoration:none;"><div class="stat-num" id="stat-pending">–</div><div class="stat-label">⏳ A aguardar aprovação</div></a>' : ''}`;
     document.getElementById('reorder-th').style.display = currentAdmin.role === 'admin' ? '' : 'none';
     tbody.querySelectorAll('.reorder-td').forEach(td => { td.style.display = currentAdmin.role === 'admin' ? '' : 'none'; });

@@ -980,3 +980,18 @@ Calculado por `ME.effectivePct` em `js/store.js`, para o número ser igual em
 todo o lado: numérico = valor actual / meta final (máx. 100%, 0% sem valor
 aprovado); Sim/Não = 100% (Sim) ou 0%; **texto = 100% se já tem um valor
 aprovado, senão 0%**. A média é feita sobre todos os indicadores do filtro.
+
+## "Progresso geral"
+
+O indicador chama-se **Progresso geral** (painel e relatórios) e usa a regra
+única `ME.effectivePct`. A coluna «Progresso» das tabelas mostra o mesmo valor
+que entra na média (0% quando não há valor aprovado).
+
+## Módulo "Intervenções" (novo)
+Página `intervencoes.html`: sub-projectos comunitários, infra-estruturas públicas, transferências monetárias,
+programas de subvenções e apoio a VBG, com localização (lista oficial de localidades da Fase I em `js/locations.js`),
+estado de aquisição e implementação em %, beneficiários, evidências e histórico de progresso.
+Regra de progresso: global = 20% aquisição + 80% implementação (sem aquisição, global = implementação).
+Aquisição = etapas concluídas / 6. Implementação = progresso físico (obras) ou alcançado ÷ meta (transferências, subvenções, VBG).
+Fluxo de aprovação: cada intervenção tem um responsável que aprova. Se quem grava não é o responsável nem o Administrador geral, a alteração fica como proposta ("pending") até o responsável aprovar ou rejeitar (com motivo); o responsável recebe e-mail ao haver proposta e quem propôs recebe o resultado. Só os valores aprovados contam no resumo, mapa e CSV.
+Requer a regra `interventions` em `firestore.rules` (versão com aprovação). As evidências usam o mesmo Storage (`evidence/`).

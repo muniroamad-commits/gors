@@ -82,6 +82,36 @@ service cloud.firestore {
       allow create, update, delete: if isAdminGeral();
     }
 
+    // Intervenções (sub-projectos, infra-estruturas, transferências,
+    // subvenções, apoio a VBG). Leitura: qualquer pessoa com perfil.
+    // Cada intervenção tem um responsável que aprova as propostas.
+    // Apagar: só o Administrador geral.
+    match /interventions/{docId} {
+      allow get, list: if hasProfile();
+
+      // Criar: o Administrador geral; ou quem é o responsável da própria
+      // intervenção; ou qualquer membro da equipa de reporte, mas então só
+      // como proposta (approved_once == false) a aprovar pelo responsável.
+      allow create: if canSubmit() && (
+        isAdminGeral() ||
+        request.resource.data.responsible_uid == request.auth.uid ||
+        request.resource.data.approved_once == false);
+
+      allow update: if
+        // Administrador geral: tudo.
+        isAdminGeral() ||
+        // Responsável pela aprovação: aprova/rejeita/edita, mas não muda o responsável.
+        (canSubmit() &&
+         resource.data.responsible_uid == request.auth.uid &&
+         request.resource.data.responsible_uid == resource.data.responsible_uid) ||
+        // Restante equipa de reporte: só pode escrever a PROPOSTA (campo pending).
+        (canSubmit() &&
+         request.resource.data.diff(resource.data).affectedKeys()
+           .hasOnly(['pending', 'pending_by', 'pending_by_email', 'pending_at', 'updated_at', 'updated_by']));
+
+      allow delete: if isAdminGeral();
+    }
+
     // Colecção usada pela extensão "Trigger Email" do Firebase — quando um
     // documento é criado aqui, a extensão envia o email correspondente.
     // Só é possível CRIAR (para pedir o envio); ninguém pode ler o
