@@ -8,16 +8,16 @@ const IV = (() => {
   const MAX_FILE = 25 * 1024 * 1024, MAX_FILES = 5;
 
   const TYPES = {
-    subproject: { label: 'Sub-projecto comunitário', mode: 'physical', proc: true, site: true, gps: true, jobs: true, works: 'subproject' },
-    infra:      { label: 'Infra-estrutura pública',  mode: 'physical', proc: true, site: true, gps: true, jobs: true, works: 'infra' },
-    cash:       { label: 'Transferência monetária',  mode: 'delivery', proc: false, site: false, gps: false, jobs: true, unit: 'beneficiários', note: 'Cada beneficiário é um indivíduo que representa um agregado familiar.' },
-    grants:     { label: 'Programa de subvenções a PME', mode: 'delivery', proc: false, site: false, gps: false, jobs: true, grants: true, unit: 'subvenções' },
-    youth:      { label: 'Formação de jovens (SIC)', mode: 'delivery', proc: false, site: false, gps: false, jobs: true, sic: true, unit: 'jovens apoiados' },
-    nrcf:        { label: 'Fórum Regional Consultivo do Norte (NRCF)', mode: 'delivery', proc: false, site: false, gps: false, jobs: false, forum: true, level: 'region', unit: 'reuniões' },
-    observatory: { label: 'Observatório Provincial', mode: 'delivery', proc: false, site: false, gps: false, jobs: false, forum: true, level: 'province', unit: 'reuniões' },
-    dcc:         { label: 'Conselho Consultivo Distrital', mode: 'delivery', proc: false, site: false, gps: false, jobs: false, forum: true, level: 'district', unit: 'reuniões' },
-    lcc:         { label: 'Conselho Consultivo Local', mode: 'delivery', proc: false, site: false, gps: false, jobs: false, forum: true, level: 'locality', unit: 'reuniões' },
-    gbv:        { label: 'Apoio a VBG',              mode: 'delivery', proc: false, site: false, gps: false, jobs: false, unit: 'pessoas atendidas', sensitive: true },
+    subproject: { example: 'Ampliação da escola primária de …', label: 'Sub-projecto comunitário', mode: 'physical', proc: true, site: true, gps: true, jobs: true, works: 'subproject' },
+    infra:      { example: 'Reabilitação do centro de saúde de …', label: 'Infra-estrutura pública',  mode: 'physical', proc: true, site: true, gps: true, jobs: true, works: 'infra' },
+    cash:       { example: 'Transferências monetárias — 1.º ciclo', label: 'Transferência monetária',  mode: 'delivery', proc: false, site: false, gps: false, jobs: true, unit: 'beneficiários', note: 'Cada beneficiário é um indivíduo que representa um agregado familiar.' },
+    grants:     { example: 'Subvenções a PME de mulheres e jovens — 1.ª ronda', label: 'Programa de subvenções a PME', mode: 'delivery', proc: false, site: false, gps: false, jobs: true, grants: true, unit: 'subvenções' },
+    youth:      { example: 'Formação em construção civil no SIC de …', label: 'Formação de jovens (SIC)', mode: 'delivery', proc: false, site: false, gps: false, jobs: true, sic: true, unit: 'jovens apoiados' },
+    nrcf:        { example: 'Reunião semestral do Fórum Regional do Norte — 2026', label: 'Fórum Regional Consultivo do Norte (NRCF)', mode: 'delivery', proc: false, site: false, gps: false, jobs: false, forum: true, level: 'region', unit: 'reuniões' },
+    observatory: { example: 'Observatório Provincial de Cabo Delgado — 2026', label: 'Observatório Provincial', mode: 'delivery', proc: false, site: false, gps: false, jobs: false, forum: true, level: 'province', unit: 'reuniões' },
+    dcc:         { example: 'Conselho Consultivo Distrital de … — reuniões trimestrais', label: 'Conselho Consultivo Distrital', mode: 'delivery', proc: false, site: false, gps: false, jobs: false, forum: true, level: 'district', unit: 'reuniões' },
+    lcc:         { example: 'Conselho Consultivo Local de … — planeamento participativo', label: 'Conselho Consultivo Local', mode: 'delivery', proc: false, site: false, gps: false, jobs: false, forum: true, level: 'locality', unit: 'reuniões' },
+    gbv:        { example: 'Apoio psicossocial e referência de casos de VBG — distrito de …', label: 'Apoio a VBG',              mode: 'delivery', proc: false, site: false, gps: false, jobs: false, unit: 'pessoas atendidas', sensitive: true },
   };
   // Componentes e subcomponentes do POM (v.5, 27/05/2026). O tipo de intervenção
   // decorre da subcomponente. C1 (fóruns e planos distritais) acompanha-se na página
