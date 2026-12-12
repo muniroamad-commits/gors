@@ -6,6 +6,7 @@
 <title>Intervenções — GORS - MOZCOMMUNITY</title>
 <link rel="icon" href="img/logo-adin.jpg" type="image/jpeg">
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
 <style>
   .tabs { display:flex; gap:6px; margin:18px 0 14px; flex-wrap:wrap; }
   .tab { border:1px solid var(--line); background:var(--paper-raised); padding:8px 16px; border-radius:999px; cursor:pointer; font-weight:600; font-size:.88rem; color:var(--ink); }
@@ -42,6 +43,8 @@
   .steps label input[type=checkbox] { width:auto; } .steps label span { flex:1; } .steps input[type=date] { width:auto; }
   .note { background:var(--gold-tint); border:1px solid #F0D9AE; border-radius:8px; padding:10px 12px; font-size:.84rem; margin-bottom:14px; }
   .calc { background:var(--teal-tint); border-radius:8px; padding:10px 14px; font-size:.9rem; margin:10px 0 18px; }
+  #map { height:540px; border-radius:10px; border:1px solid var(--line); }
+  .gt td, .gt th { padding:6px 8px; } .gt input[type=text], .gt input[type=number], .gt input[type=date] { width:100%; padding:6px; }
   .hidden { display:none !important; }
   .diff { width:100%; border-collapse:collapse; font-size:.85rem; margin:8px 0 14px; } .diff th,.diff td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; } .diff td.o { color:var(--ink-muted); text-decoration:line-through; } .diff td.nw { font-weight:700; }
   .denied { max-width:520px; margin:60px auto; text-align:center; }
@@ -62,6 +65,7 @@
     <nav class="main-nav">
       <a href="dashboard.html">Indicadores</a>
       <a href="intervencoes.html" class="is-active">Intervenções</a>
+      <a href="participacao.html">Participação</a>
       <a href="relatorios.html">Relatórios</a>
       <a href="approvals.html" id="approvals-link" style="display:none;">Aprovações</a>
       <a href="users.html" id="users-link" style="display:none;">Utilizadores</a>
@@ -76,7 +80,7 @@
     <div class="container">
       <span class="eyebrow">Acompanhamento no terreno</span>
       <h1 style="font-size:clamp(1.6rem,3vw,2.1rem)">Intervenções</h1>
-      <p class="lead" style="max-width:75ch">Sub-projectos comunitários, infra-estruturas públicas, transferências monetárias, subvenções e apoio a VBG: características, localização, estado de aquisição e implementação (%) e beneficiários. A localização é registada pelo nome (província, distrito, localidade e comunidade).</p>
+      <p class="lead" style="max-width:75ch">Sub-projectos comunitários, infra-estruturas públicas, transferências monetárias, subvenções e apoio a VBG: características, localização, estado de aquisição e implementação (%) e beneficiários. A localização é registada pelo nome (província, distrito, localidade e comunidade); as coordenadas são opcionais.</p>
       <div class="filters" style="margin-top:6px">
         <button class="btn btn-primary btn-sm" id="new-btn" style="display:none;">+ Nova intervenção</button>
         <button class="btn btn-secondary btn-sm" id="csv-btn">Exportar CSV</button>
@@ -85,9 +89,10 @@
         <input type="search" id="f-q" placeholder="Pesquisar…">
         <select id="f-type"></select><select id="f-prov"></select><select id="f-dist"></select><select id="f-status"></select>
       </div>
-      <div class="tabs"><button class="tab on" data-tab="resumo">Resumo</button><button class="tab" data-tab="lista">Lista</button></div>
+      <div class="tabs"><button class="tab on" data-tab="resumo">Resumo</button><button class="tab" data-tab="lista">Lista</button><button class="tab" data-tab="mapa">Mapa</button></div>
       <div id="v-resumo"></div>
       <div id="v-lista" class="hidden"></div>
+      <div id="v-mapa" class="hidden"><div id="map"></div><p class="pl" id="map-note" style="margin-top:8px"></p></div>
     </div>
   </section>
 </main>
@@ -98,6 +103,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
 <script src="js/firebase-config.js"></script>
 <script src="js/store.js"></script>
 <script src="js/locations.js"></script>
@@ -105,9 +111,9 @@
 <script>
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const fmt = v => v == null ? '—' : Number(v).toLocaleString('pt-PT');
-const money = v => v == null || v === '' ? '—' : 'US$ ' + Number(v).toLocaleString('pt-PT');
-let me = null, users = [], rows = [], tab = 'resumo', W = null;
+const fmt = v => v == null ? '—' : Number(v).toLocaleString('pt-PT', { useGrouping: 'always' });
+const money = v => v == null || v === '' ? '—' : 'US$ ' + Number(v).toLocaleString('pt-PT', { useGrouping: 'always' });
+let me = null, users = [], rows = [], tab = 'resumo', W = null, map = null, layer = null;
 const canEdit = () => me && (me.role === 'admin' || me.role === 'submitter');
 const isAdmin = () => me && me.role === 'admin';
 const T = IV.TYPES;
@@ -163,12 +169,46 @@ const place = r => [r.locality || r.site, r.district, r.province].filter(Boolean
 
 function renderAll() {
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
-  ['resumo', 'lista'].forEach(t => $('#v-' + t).classList.toggle('hidden', t !== tab));
+  ['resumo', 'lista', 'mapa'].forEach(t => $('#v-' + t).classList.toggle('hidden', t !== tab));
   const list = filtered();
-  if (tab === 'resumo') renderResumo(list); else renderLista(list);
+  if (tab === 'resumo') renderResumo(list); else if (tab === 'lista') renderLista(list); else renderMapa(list);
 }
 const avg = a => a.length ? Math.round(a.reduce((s, x) => s + x, 0) / a.length) : 0;
 
+function extras(act) {
+  const out = [];
+  const ptbl = (head, body) => `<div class="wrap"><table class="iv"><thead><tr>${head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${body.map(r => `<tr>${r.map((c, i) => `<td${i ? ' class="n"' : ''}>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  // Obras
+  const works = act.filter(r => (T[r.type] || {}).works);
+  if (works.length) {
+    const c = (type, kind) => works.filter(r => r.type === type && r.works_kind === kind).length;
+    const sp = works.filter(r => r.type === 'subproject');
+    out.push(`<h3>Obras: reabilitadas e novas</h3>` + ptbl(['Tipo', 'Reabilitadas', 'Novas', 'Sem classificação', 'Total'], [
+      ['Sub-projectos comunitários (reabilitados / estabelecidos)', c('subproject', 'rehab'), c('subproject', 'new'), sp.filter(r => !r.works_kind).length, sp.length],
+      ['Infra-estruturas públicas (reabilitadas / construídas)', c('infra', 'rehab'), c('infra', 'new'), works.filter(r => r.type === 'infra' && !r.works_kind).length, works.filter(r => r.type === 'infra').length]]));
+    if (sp.length) out.push(`<h3>Sub-projectos por fase</h3>` + ptbl(Object.values(IV.OP_STAGE).concat(['Sem fase']), [Object.keys(IV.OP_STAGE).map(k => sp.filter(r => r.op_stage === k).length).concat([sp.filter(r => !r.op_stage).length])]));
+  }
+  // Subvenções
+  const gr = act.filter(r => (T[r.type] || {}).grants);
+  if (gr.length) {
+    const all = { grants: gr.flatMap(r => r.grants || []) }, g = IV.grantStats(all);
+    const usd = v => 'US$ ' + Number(v).toLocaleString('pt-PT', { useGrouping: 'always' });
+    out.push(`<h3>Subvenções a PME: recursos por grupo</h3>` + ptbl(['Grupo', 'Subvenções', 'Montante', '% do total'], [['Todas as PME', g.n, usd(g.total), g.total ? '100%' : '—'], ['PME de mulheres', all.grants.filter(x => x.women).length, usd(g.women), g.pw + '%'], ['PME de jovens', all.grants.filter(x => x.youth).length, usd(g.youth), g.py + '%'], ['PME de pessoas com deficiência', all.grants.filter(x => x.pwd).length, usd(g.pwd), g.pd + '%']]) + '<p class="pl">Uma PME pode pertencer a mais do que um grupo, por isso as percentagens não somam 100%.</p>');
+  }
+  // Formação de jovens
+  const yt = act.filter(r => (T[r.type] || {}).sic);
+  if (yt.length) out.push(`<h3>Formação de jovens (SIC)</h3>` + ptbl(IV.SIC_KEYS.map(k => k[1]).concat(['Jovens apoiados']), [IV.SIC_KEYS.map(k => fmt(IV.sumKey(yt, k[0]))).concat([fmt(IV.sumKey(yt, 'achieved_qty'))])]));
+  // Empregos
+  const jb = act.filter(r => (T[r.type] || {}).jobs);
+  if (jb.some(r => IV.JOB_KEYS.some(k => IV.num(r[k[0]]) != null))) {
+    const S = k => IV.sumKey(jb, k);
+    out.push(`<h3>Empregos criados ou melhorados</h3>` + ptbl(['Duração', 'Total', 'Mulheres', 'Homens', 'Jovens'], [['Curto prazo', fmt(S('jobs_short')), fmt(S('jobs_short_w')), fmt(S('jobs_short_m')), fmt(S('jobs_short_y'))], ['Longo prazo', fmt(S('jobs_long')), fmt(S('jobs_long_w')), fmt(S('jobs_long_m')), fmt(S('jobs_long_y'))], ['Total', fmt(S('jobs_short') + S('jobs_long')), fmt(S('jobs_short_w') + S('jobs_long_w')), fmt(S('jobs_short_m') + S('jobs_long_m')), fmt(S('jobs_short_y') + S('jobs_long_y'))]]));
+  }
+  // Transferências
+  const ct = act.filter(r => r.type === 'cash');
+  if (ct.length) out.push(`<h3>Transferências monetárias</h3>` + ptbl(['', 'Meta', 'Alcançado'], [['Beneficiários (indivíduos; cada um representa um agregado familiar)', fmt(IV.sumKey(ct, 'benef_target')), fmt(IV.sumKey(ct, 'benef_reached'))], ['Mulheres', '', fmt(IV.sumKey(ct, 'women'))], ['Homens', '', fmt(IV.sumKey(ct, 'men'))], ['Jovens', '', fmt(IV.sumKey(ct, 'youth'))]]));
+  return out.join('');
+}
 function renderResumo(list) {
   const myPend = rows.filter(r => r.pending && IV.isApprover(r, me)).length;
   const active = list.filter(r => IV.isApproved(r) && r.flag !== 'cancelled');
@@ -186,16 +226,34 @@ function renderResumo(list) {
     <div class="stat"><b>${reached ? Math.round(women / reached * 100) : 0}%</b><span>Mulheres entre os beneficiários</span></div></div>
     <h3>Por tipo</h3>${tbl('Tipo', grp(r => r.type, k => (T[k] || { label: k }).label))}
     <h3>Por distrito</h3>${tbl('Distrito', grp(r => r.district_code, (k, r) => r ? r.district + ' (' + r.province + ')' : k))}`;
+  $('#v-resumo').insertAdjacentHTML('beforeend', extras(active));
   const gm = $('#go-mine'); if (gm) gm.onclick = () => { F.status = 'mine'; $('#f-status').value = 'mine'; tab = 'lista'; renderAll(); };
 }
+function tagLine(r) {
+  const parts = [];
+  const wk = (IV.WORKS_KIND[r.type] || {})[r.works_kind]; if (wk) parts.push(wk);
+  if (r.op_stage) parts.push(IV.OP_STAGE[r.op_stage]);
+  return parts.length ? `<br><span class="pl">${esc(parts.join(' · '))}</span>` : '';
+}
 function renderLista(list) {
-  $('#v-lista').innerHTML = `<div class="wrap"><table class="iv"><thead><tr><th>Intervenção</th><th>Tipo</th><th>Local</th><th>Aquisição</th><th>Implementação</th><th>Global</th><th class="n">Benef.</th><th>Estado / responsável</th></tr></thead><tbody>${list.map(r => `<tr class="click" data-id="${esc(r.id)}"><td><b>${esc(r.name)}</b></td><td>${esc((T[r.type] || {}).label || r.type)}</td><td>${esc(place(r))}</td><td>${bar(IV.procPct(r))}</td><td>${bar(IV.implPct(r))}</td><td>${bar(IV.globalPct(r))}</td><td class="n">${fmt(IV.num(r.benef_reached))}</td><td>${stChip(r)}${r.pending && IV.isApproved(r) ? ' <span class="st st-pend">⏳ Alteração por aprovar</span>' : ''}<br><span class="pl">Resp.: ${esc(r.responsible_name || '—')}</span></td></tr>`).join('') || '<tr><td colspan="8" class="pl">Sem intervenções. ' + (canEdit() ? 'Use "+ Nova intervenção".' : '') + '</td></tr>'}</tbody></table></div><p class="pl">${list.length} registo(s)</p>`;
+  $('#v-lista').innerHTML = `<div class="wrap"><table class="iv"><thead><tr><th>Intervenção</th><th>Tipo</th><th>Local</th><th>Aquisição</th><th>Implementação</th><th>Global</th><th class="n">Benef.</th><th>Estado / responsável</th></tr></thead><tbody>${list.map(r => `<tr class="click" data-id="${esc(r.id)}"><td><b>${esc(r.name)}</b>${tagLine(r)}</td><td>${esc((T[r.type] || {}).label || r.type)}</td><td>${esc(place(r))}</td><td>${bar(IV.procPct(r))}</td><td>${bar(IV.implPct(r))}</td><td>${bar(IV.globalPct(r))}</td><td class="n">${fmt(IV.num(r.benef_reached))}</td><td>${stChip(r)}${r.pending && IV.isApproved(r) ? ' <span class="st st-pend">⏳ Alteração por aprovar</span>' : ''}<br><span class="pl">Resp.: ${esc(r.responsible_name || '—')}</span></td></tr>`).join('') || '<tr><td colspan="8" class="pl">Sem intervenções. ' + (canEdit() ? 'Use "+ Nova intervenção".' : '') + '</td></tr>'}</tbody></table></div><p class="pl">${list.length} registo(s)</p>`;
   $('#v-lista').querySelectorAll('tr.click').forEach(tr => tr.onclick = () => openForm(tr.dataset.id));
+}
+function renderMapa(list) {
+  const pts = list.filter(r => IV.isApproved(r) && IV.num(r.lat) != null && IV.num(r.lng) != null && (T[r.type] || {}).gps);
+  $('#map-note').textContent = `${pts.length} intervenção(ões) com coordenadas (opcionais; só obras e sub-projectos). Transferências, subvenções, formação e apoio a VBG não aparecem no mapa, por protecção dos beneficiários.`;
+  if (!window.L) { $('#map').innerHTML = '<p class="pl" style="padding:20px">Não foi possível carregar o mapa (sem ligação à internet).</p>'; return; }
+  if (!map) { map = L.map('map').setView([-13.2, 38.5], 6); L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' }).addTo(map); }
+  if (layer) layer.remove(); layer = L.layerGroup().addTo(map);
+  const col = { subproject: '#9D212B', infra: '#FAA842' };
+  pts.forEach(r => L.circleMarker([IV.num(r.lat), IV.num(r.lng)], { radius: 9, color: '#fff', weight: 2, fillColor: col[r.type] || '#9D212B', fillOpacity: .9 }).addTo(layer)
+    .bindPopup(`<b>${esc(r.name)}</b><br>${esc(place(r))}<br>${esc(IV.status(r)[1])} — global ${IV.globalPct(r)}%<br>Benef.: ${fmt(IV.num(r.benef_reached))}`));
+  setTimeout(() => { map.invalidateSize(); if (pts.length) map.fitBounds(pts.map(r => [IV.num(r.lat), IV.num(r.lng)]), { padding: [40, 40], maxZoom: 12 }); }, 50);
 }
 function exportCsv() {
   const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
-  const head = ['Responsável', 'Intervenção', 'Tipo', 'Componente', 'Parceiro', 'Província', 'Distrito', 'Localidade', 'Comunidade / local', 'Aquisição %', 'Implementação %', 'Global %', 'Estado', 'Meta beneficiários', 'Beneficiários alcançados', 'Mulheres', 'Homens', 'Jovens', 'Custo previsto', 'Custo executado', 'Início', 'Fim'];
-  const body = filtered().filter(IV.isApproved).map(r => [r.responsible_name, r.name, (T[r.type] || {}).label, r.component, r.partner, r.province, r.district, r.locality, r.site, IV.procPct(r) ?? '', IV.implPct(r), IV.globalPct(r), IV.status(r)[1], r.benef_target, r.benef_reached, r.women, r.men, r.youth, r.cost_planned, r.cost_spent, r.start_date, r.end_date]);
+  const head = ['Responsável', 'Intervenção', 'Tipo', 'Componente', 'Parceiro', 'Província', 'Distrito', 'Localidade', 'Comunidade / local', 'Latitude', 'Longitude', 'Tipo de obra', 'Fase do sub-projecto', 'Subvenções (nº)', 'Subvenções (US$)', 'Subv. PME mulheres (US$)', 'Subv. PME jovens (US$)', 'Subv. PME pessoas c/ deficiência (US$)', 'Formação', 'Mentoria', 'Colocação', 'Apoio a negócios', ...IV.JOB_KEYS.map(k => 'Empregos — ' + k[1]), 'Aquisição %', 'Implementação %', 'Global %', 'Estado', 'Meta beneficiários', 'Beneficiários alcançados', 'Mulheres', 'Homens', 'Jovens', 'Custo previsto', 'Custo executado', 'Início', 'Fim'];
+  const body = filtered().filter(IV.isApproved).map(r => [r.responsible_name, r.name, (T[r.type] || {}).label, r.component, r.partner, r.province, r.district, r.locality, r.site, r.lat, r.lng, ((IV.WORKS_KIND[r.type] || {})[r.works_kind]) || '', IV.OP_STAGE[r.op_stage] || '', ...(((T[r.type] || {}).grants) ? (g => [g.n, g.total, g.women, g.youth, g.pwd])(IV.grantStats(r)) : ['', '', '', '', '']), r.sic_training, r.sic_mentoring, r.sic_placement, r.sic_business, ...IV.JOB_KEYS.map(k => r[k[0]]), IV.procPct(r) ?? '', IV.implPct(r), IV.globalPct(r), IV.status(r)[1], r.benef_target, r.benef_reached, r.women, r.men, r.youth, r.cost_planned, r.cost_spent, r.start_date, r.end_date]);
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + [head, ...body].map(x => x.map(q).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' })); a.download = 'intervencoes.csv'; a.click();
 }
 
@@ -208,6 +266,14 @@ function openForm(id) {
   drawForm(); $('#overlay').classList.add('open');
 }
 function closeForm() { $('#overlay').classList.remove('open'); W = null; }
+function grantsBlock(dis) {
+  const g = IV.grantStats(W), usd = v => 'US$ ' + Number(v).toLocaleString('pt-PT', { useGrouping: 'always' });
+  return `<div class="form-section-title">Subvenções concedidas</div>
+  <div class="wrap"><table class="iv gt"><thead><tr><th>Referência da PME</th><th>Montante (US$)</th><th>Mulheres</th><th>Jovens</th><th>Pessoas c/ def.</th><th>Data</th><th></th></tr></thead><tbody>${(W.grants || []).map((x, i) => `<tr><td><input type="text" data-g="${i}.ref" value="${esc(x.ref || '')}"${dis}></td><td><input type="number" min="0" data-g="${i}.amount" data-re="1" value="${esc(x.amount)}"${dis}></td><td><input type="checkbox" data-g="${i}.women" data-re="1"${x.women ? ' checked' : ''}${dis}></td><td><input type="checkbox" data-g="${i}.youth" data-re="1"${x.youth ? ' checked' : ''}${dis}></td><td><input type="checkbox" data-g="${i}.pwd" data-re="1"${x.pwd ? ' checked' : ''}${dis}></td><td><input type="date" data-g="${i}.date" value="${esc(x.date || '')}"${dis}></td><td>${dis ? '' : `<button class="btn btn-ghost btn-sm" data-a="delgrant" data-n="${i}">✕</button>`}</td></tr>`).join('') || '<tr><td colspan="7" class="pl">Ainda sem subvenções registadas.</td></tr>'}</tbody></table></div>
+  ${dis ? '' : '<p><button class="btn btn-secondary btn-sm" data-a="addgrant">+ Subvenção</button></p>'}
+  <div class="calc"><b>Total concedido:</b> ${usd(g.total)} · <b>PME de mulheres:</b> ${usd(g.women)} (${g.pw}%) · <b>PME de jovens:</b> ${usd(g.youth)} (${g.py}%) · <b>PME de pessoas com deficiência:</b> ${usd(g.pwd)} (${g.pd}%)</div>
+  <div class="hint">Use uma referência (código), não o nome de pessoas. Uma PME pode pertencer a mais do que um grupo.</div>`;
+}
 function drawForm() {
   const review = !!(SRC && SRC.pending && IV.isApprover(SRC, me));
   const dis = (canEdit() && !review) ? '' : ' disabled', t = T[W.type] || T.subproject, phys = t.mode === 'physical';
@@ -237,16 +303,23 @@ function drawForm() {
   <div class="field"><label>Distrito <span class="required">*</span></label><select data-k="district_code" data-re="1"${dis}><option value="">—</option>${opt(dists, W.district_code, d => [d.cod, d.name])}</select></div>
   <div class="field"><label>Localidade</label><select data-k="locality_code" data-re="1"${dis}><option value="">—</option>${opt(locs, W.locality_code, l => [l.cod, l.name])}</select></div></div>
   ${t.site ? `<div class="field"><label>Comunidade / local (nome)</label><input data-k="site" value="${esc(W.site || '')}" placeholder="Ex.: bairro, aldeia ou nome do local"${dis}></div>` : ''}
+  ${t.gps ? `<div class="grid3"><div class="field"><label>Latitude (opcional)</label><input data-k="lat" value="${esc(W.lat == null ? '' : W.lat)}" placeholder="-12.9734"${dis}></div><div class="field"><label>Longitude (opcional)</label><input data-k="lng" value="${esc(W.lng == null ? '' : W.lng)}" placeholder="40.5178"${dis}></div><div class="field"><label>&nbsp;</label><span class="pl">Só para mostrar no mapa; pode deixar em branco.</span></div></div>` : ''}
+  ${t.works ? `<div class="form-section-title">Obra</div><div class="form-row"><div class="field"><label>Tipo de obra</label><select data-k="works_kind"${dis}><option value="">—</option>${opt(Object.entries(IV.WORKS_KIND[t.works]), W.works_kind, x => x)}</select></div>${t.works === 'subproject' ? `<div class="field"><label>Fase do sub-projecto</label><select data-k="op_stage"${dis}><option value="">—</option>${opt(Object.entries(IV.OP_STAGE), W.op_stage, x => x)}</select></div>` : ''}</div>` : ''}
   <div class="form-section-title">Aquisição</div>
   <label style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><input type="checkbox" data-k="proc_applies" data-re="1" style="width:auto"${W.proc_applies ? ' checked' : ''}${dis}> Esta intervenção tem processo de aquisição</label>
   ${W.proc_applies ? `<div class="steps">${IV.PROC_STEPS.map(([k, l]) => `<label><input type="checkbox" data-step="${k}" data-re="1"${W.proc_steps && W.proc_steps[k] ? ' checked' : ''}${dis}><span>${l}</span><input type="date" data-stepdate="${k}" value="${esc((W.proc_steps && W.proc_steps[k]) && W.proc_steps[k] !== true ? W.proc_steps[k] : '')}"${dis}></label>`).join('')}</div>` : ''}
   <div class="form-section-title">Implementação</div>
   ${phys ? `<div class="field"><label>Progresso físico (%) — confirmado pelo fiscal / engenheiro</label><input type="number" min="0" max="100" data-k="phys_pct" data-re="1" value="${esc(W.phys_pct)}"${dis}></div>`
-          : `<div class="form-row"><div class="field"><label>Meta (${esc(t.unit)})</label><input type="number" min="0" data-k="target_qty" data-re="1" value="${esc(W.target_qty)}"${dis}></div><div class="field"><label>Alcançado (${esc(t.unit)})</label><input type="number" min="0" data-k="achieved_qty" data-re="1" value="${esc(W.achieved_qty)}"${dis}></div></div>`}
+          : `${t.note ? `<div class="note">${esc(t.note)}</div>` : ''}
+          <div class="form-row"><div class="field"><label>Meta (${esc(IV.unitOf(W) || t.unit)})</label><input type="number" min="0" data-k="target_qty" data-re="1" value="${esc(W.target_qty)}"${dis}></div>
+          <div class="field"><label>Alcançado (${esc(IV.unitOf(W) || t.unit)})</label>${t.grants ? `<input type="number" value="${(W.grants || []).length}" disabled><div class="hint">Conta as subvenções registadas abaixo.</div>` : `<input type="number" min="0" data-k="achieved_qty" data-re="1" value="${esc(W.achieved_qty)}"${dis}>`}</div></div>`}
+  ${t.sic ? `<div class="form-section-title">Tipo de apoio (nº de pessoas)</div><div class="form-row">${IV.SIC_KEYS.map(([k, l]) => `<div class="field"><label>${l}</label><input type="number" min="0" data-k="${k}" value="${esc(W[k])}"${dis}></div>`).join('')}</div>` : ''}
+  ${t.grants ? grantsBlock(dis) : ''}
   <div class="calc"><b>Aquisição:</b> ${p == null ? 'não se aplica' : p + '%'} · <b>Implementação:</b> ${i}% · <b>Global:</b> ${g}% <span class="pl">(${p == null ? 'só implementação' : Math.round(IV.W_PROC * 100) + '% aquisição + ' + Math.round(IV.W_IMPL * 100) + '% implementação'})</span></div>
   <div class="form-section-title">Beneficiários</div>
-  <div class="grid3"><div class="field"><label>Meta</label><input type="number" min="0" data-k="benef_target" value="${esc(W.benef_target)}"${dis}></div><div class="field"><label>Alcançados</label><input type="number" min="0" data-k="benef_reached" value="${esc(W.benef_reached)}"${dis}></div><div class="field"><label>Jovens (entre alcançados)</label><input type="number" min="0" data-k="youth" value="${esc(W.youth)}"${dis}></div></div>
-  <div class="form-row"><div class="field"><label>Mulheres</label><input type="number" min="0" data-k="women" value="${esc(W.women)}"${dis}></div><div class="field"><label>Homens</label><input type="number" min="0" data-k="men" value="${esc(W.men)}"${dis}></div></div>
+  ${W.type === 'cash' ? `<div class="form-row"><div class="field"><label>Mulheres</label><input type="number" min="0" data-k="women" value="${esc(W.women)}"${dis}></div><div class="field"><label>Homens</label><input type="number" min="0" data-k="men" value="${esc(W.men)}"${dis}></div><div class="field"><label>Jovens</label><input type="number" min="0" data-k="youth" value="${esc(W.youth)}"${dis}></div></div>` : `<div class="grid3"><div class="field"><label>Meta</label><input type="number" min="0" data-k="benef_target" value="${esc(W.benef_target)}"${dis}></div><div class="field"><label>Alcançados</label><input type="number" min="0" data-k="benef_reached" value="${esc(W.benef_reached)}"${dis}></div><div class="field"><label>Jovens (entre alcançados)</label><input type="number" min="0" data-k="youth" value="${esc(W.youth)}"${dis}></div></div>
+  <div class="form-row"><div class="field"><label>Mulheres</label><input type="number" min="0" data-k="women" value="${esc(W.women)}"${dis}></div><div class="field"><label>Homens</label><input type="number" min="0" data-k="men" value="${esc(W.men)}"${dis}></div></div>`}
+  ${t.jobs ? `<div class="form-section-title">Empregos criados ou melhorados</div><div class="grid3">${IV.JOB_KEYS.map(([k, l]) => `<div class="field"><label>${l}</label><input type="number" min="0" data-k="${k}" value="${esc(W[k])}"${dis}></div>`).join('')}</div>` : ''}
   <div class="form-section-title">Custos e datas</div>
   <div class="form-row"><div class="field"><label>Custo previsto (US$)</label><input type="number" min="0" data-k="cost_planned" value="${esc(W.cost_planned)}"${dis}></div><div class="field"><label>Custo executado (US$)</label><input type="number" min="0" data-k="cost_spent" value="${esc(W.cost_spent)}"${dis}></div></div>
   <div class="form-row"><div class="field"><label>Início</label><input type="date" data-k="start_date" value="${esc(W.start_date)}"${dis}></div><div class="field"><label>Fim previsto</label><input type="date" data-k="end_date" value="${esc(W.end_date)}"${dis}></div></div>
@@ -261,11 +334,14 @@ $('#dialog').addEventListener('input', e => {
   if (t.dataset.k) {
     const k = t.dataset.k; W[k] = t.type === 'checkbox' ? t.checked : t.value;
     if (k === 'responsible_uid') { const u = users.find(x => x.uid === W.responsible_uid); W.responsible_name = u ? (u.name || u.email || '') : ''; W.responsible_email = u ? (u.email || '') : ''; }
-    if (k === 'type') { const d = T[W.type]; W.proc_applies = d.proc; if (!d.site) { W.site = ''; } }
+    if (k === 'type') { const d = T[W.type]; W.proc_applies = d.proc; if (!d.site) { W.site = ''; } if (!d.works) { W.works_kind = ''; W.op_stage = ''; } if (!d.grants) W.grants = []; }
     if (k === 'province') { W.district_code = ''; W.district = ''; W.locality_code = ''; W.locality = ''; }
     if (k === 'district_code') { const d = LOCATIONS.districts.find(x => x.cod === W.district_code); W.district = d ? d.name : ''; W.locality_code = ''; W.locality = ''; }
     if (k === 'locality_code') { const l = LOCATIONS.localities.find(x => x.cod === W.locality_code); W.locality = l ? l.name : ''; }
     if (t.dataset.re) { const y = $('.dialog').scrollTop, b = document.querySelector('#overlay').scrollTop; drawForm(); document.querySelector('#overlay').scrollTop = b; }
+  } else if (t.dataset.g) {
+    const [i, f] = t.dataset.g.split('.'); W.grants = W.grants || []; W.grants[+i][f] = t.type === 'checkbox' ? t.checked : t.value;
+    if (t.dataset.re) keepScroll();
   } else if (t.dataset.step) {
     W.proc_steps = W.proc_steps || {}; W.proc_steps[t.dataset.step] = t.checked ? (W.proc_steps[t.dataset.step] || true) : false; keepScroll();
   } else if (t.dataset.stepdate) {
@@ -287,6 +363,8 @@ $('#dialog').addEventListener('click', async e => {
   const b = e.target.closest('[data-a]'); if (!b) return;
   const a = b.dataset.a;
   if (a === 'close') return closeForm();
+  if (a === 'addgrant') { W.grants = W.grants || []; W.grants.push({ ref: '', amount: '', women: false, youth: false, pwd: false, date: '' }); return keepScroll(); }
+  if (a === 'delgrant') { W.grants.splice(+b.dataset.n, 1); return keepScroll(); }
   if (a === 'delev') { const ev = W.evidence[+b.dataset.n]; if (!confirm('Remover "' + ev.name + '"?')) return; try { await storage.ref(ev.path).delete(); } catch (x) { } W.evidence.splice(+b.dataset.n, 1); return keepScroll(); }
   if (a === 'del') { if (!confirm('Apagar esta intervenção?')) return; await IV.remove(W._id); closeForm(); await load(); return; }
   if (a === 'approve') { if (!confirm('Aprovar esta proposta? Os valores passam a ser os oficiais.')) return; b.disabled = true; try { await IV.approve(SRC, me); closeForm(); await load(); } catch (err) { console.error(err); alert('Erro: ' + err.message); b.disabled = false; } return; }
@@ -297,11 +375,13 @@ $('#dialog').addEventListener('click', async e => {
     if (!W.province || !W.district_code) return alert('Indique a província e o distrito.');
     const pc = IV.num(W.phys_pct); if (pc != null && (pc < 0 || pc > 100)) return alert('O progresso físico deve estar entre 0 e 100.');
     if ((IV.num(W.women) || 0) + (IV.num(W.men) || 0) > (IV.num(W.benef_reached) || 0) && IV.num(W.benef_reached) != null) return alert('Mulheres + homens não pode exceder os beneficiários alcançados.');
+    for (const p of ['short', 'long']) { const tt = IV.num(W['jobs_' + p]); if (tt != null && (IV.num(W['jobs_' + p + '_w']) || 0) + (IV.num(W['jobs_' + p + '_m']) || 0) > tt) return alert('Empregos de ' + (p === 'short' ? 'curto' : 'longo') + ' prazo: mulheres + homens não pode exceder o total.'); }
     const t = T[W.type]; const body = { ...W }; delete body._id; delete body._new;
     body.proc_steps = W.proc_applies ? body.proc_steps : {};
-    ['cost_planned', 'cost_spent', 'phys_pct', 'target_qty', 'achieved_qty', 'benef_target', 'benef_reached', 'women', 'men', 'youth'].forEach(k => body[k] = IV.num(body[k]));
+    ['cost_planned', 'cost_spent', 'phys_pct', 'target_qty', 'achieved_qty', 'benef_target', 'benef_reached', 'women', 'men', 'youth', 'lat', 'lng', ...IV.SIC_KEYS.map(k => k[0]), ...IV.JOB_KEYS.map(k => k[0])].forEach(k => body[k] = IV.num(body[k]));
+    body.grants = (W.grants || []).map(x => ({ ref: x.ref || '', amount: IV.num(x.amount) || 0, women: !!x.women, youth: !!x.youth, pwd: !!x.pwd, date: x.date || '' }));
     if (!t.site) body.site = '';
-    body.qty_unit = t.unit || '';
+    body.qty_unit = IV.unitOf(body);
     b.disabled = true;
     try { const res = await IV.save(W._id, body, me, SRC); const who = W.responsible_name; closeForm(); await load(); if (res === 'submitted') alert('Proposta enviada. Aguarda a aprovação de ' + who + '.'); } catch (err) { console.error(err); alert('Erro ao guardar: ' + err.message); b.disabled = false; }
   }

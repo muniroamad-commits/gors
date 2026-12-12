@@ -8,12 +8,17 @@ const IV = (() => {
   const MAX_FILE = 25 * 1024 * 1024, MAX_FILES = 5;
 
   const TYPES = {
-    subproject: { label: 'Sub-projecto comunitário', mode: 'physical', proc: true, site: true },
-    infra:      { label: 'Infra-estrutura pública',  mode: 'physical', proc: true, site: true },
-    cash:       { label: 'Transferência monetária',  mode: 'delivery', proc: false, site: false, unit: 'agregados' },
-    grants:     { label: 'Programa de subvenções',   mode: 'delivery', proc: false, site: false, unit: 'subvenções' },
-    gbv:        { label: 'Apoio a VBG',              mode: 'delivery', proc: false, site: false, unit: 'pessoas atendidas', sensitive: true },
+    subproject: { label: 'Sub-projecto comunitário', mode: 'physical', proc: true, site: true, gps: true, jobs: true, works: 'subproject' },
+    infra:      { label: 'Infra-estrutura pública',  mode: 'physical', proc: true, site: true, gps: true, jobs: true, works: 'infra' },
+    cash:       { label: 'Transferência monetária',  mode: 'delivery', proc: false, site: false, gps: false, jobs: true, unit: 'beneficiários', note: 'Cada beneficiário é um indivíduo que representa um agregado familiar.' },
+    grants:     { label: 'Programa de subvenções a PME', mode: 'delivery', proc: false, site: false, gps: false, jobs: true, grants: true, unit: 'subvenções' },
+    youth:      { label: 'Formação de jovens (SIC)', mode: 'delivery', proc: false, site: false, gps: false, jobs: true, sic: true, unit: 'jovens apoiados' },
+    gbv:        { label: 'Apoio a VBG',              mode: 'delivery', proc: false, site: false, gps: false, jobs: false, unit: 'pessoas atendidas', sensitive: true },
   };
+  const WORKS_KIND = { subproject: { rehab: 'Reabilitado', new: 'Estabelecido (novo)' }, infra: { rehab: 'Reabilitada', new: 'Construída (nova)' } };
+  const OP_STAGE = { procured: 'Adquirido', ongoing: 'Em curso', completed: 'Concluído', operational: 'Operacional' };
+  const SIC_KEYS = [['sic_training', 'Formação'], ['sic_mentoring', 'Mentoria'], ['sic_placement', 'Colocação em emprego'], ['sic_business', 'Apoio ao desenvolvimento de negócios']];
+  const JOB_KEYS = [['jobs_short', 'Curto prazo — total'], ['jobs_short_w', 'Curto prazo — mulheres'], ['jobs_short_m', 'Curto prazo — homens'], ['jobs_short_y', 'Curto prazo — jovens'], ['jobs_long', 'Longo prazo — total'], ['jobs_long_w', 'Longo prazo — mulheres'], ['jobs_long_m', 'Longo prazo — homens'], ['jobs_long_y', 'Longo prazo — jovens']];
   const COMPONENTS = ['Componente 1 — Colaboração Comunidades-Governo', 'Componente 2 — Oportunidades Económicas e Emprego', 'Componente 3 — Infraestrutura Resiliente ao Clima', 'Componente 4 — Gestão do Projecto e Aprendizagem'];
   const PROC_STEPS = [
     ['prepared', 'Documentos preparados (TdR / caderno de encargos)'],
@@ -63,11 +68,30 @@ const IV = (() => {
   }
   const newId = () => db.collection(COL).doc().id;
 
+  // ---------- Derivados específicos por tipo ----------
+  const unitOf = r => (TYPES[r.type] || {}).unit || '';
+  function grantStats(r) {
+    const g = (r.grants || []);
+    const sum = f => g.filter(f).reduce((s, x) => s + (num(x.amount) || 0), 0);
+    const total = sum(() => true), women = sum(x => x.women), youth = sum(x => x.youth), pwd = sum(x => x.pwd);
+    const p = v => total ? Math.round(v / total * 1000) / 10 : 0;
+    return { n: g.length, total, women, youth, pwd, pw: p(women), py: p(youth), pd: p(pwd) };
+  }
+  function normalize(d) {
+    d = { ...d }; const t = TYPES[d.type] || {};
+    if (t.grants) { const g = grantStats(d); d.achieved_qty = g.n; if (g.total) d.cost_spent = g.total; }
+    if (d.type === 'cash') { d.benef_target = d.target_qty; d.benef_reached = d.achieved_qty; }
+    if (!t.gps) { d.lat = null; d.lng = null; }
+    return d;
+  }
+  const sumKey = (list, k) => list.reduce((s, r) => s + (num(r[k]) || 0), 0);
+
   // ---------- Fluxo de aprovação ----------
   // Cada intervenção tem um responsável (responsible_uid) que aprova. Quem não
   // é o responsável nem o Administrador geral só pode PROPOR alterações: ficam
   // em "pending" até o responsável aprovar ou rejeitar.
-  const FIELDS = ['type', 'name', 'description', 'component', 'partner', 'flag', 'province', 'district_code', 'district', 'locality_code', 'locality', 'site', 'proc_applies', 'proc_steps', 'phys_pct', 'target_qty', 'achieved_qty', 'qty_unit', 'benef_target', 'benef_reached', 'women', 'men', 'youth', 'cost_planned', 'cost_spent', 'start_date', 'end_date', 'evidence'];
+  const FIELDS = ['type', 'name', 'description', 'component', 'partner', 'flag', 'province', 'district_code', 'district', 'locality_code', 'locality', 'site', 'lat', 'lng', 'proc_applies', 'proc_steps', 'phys_pct', 'target_qty', 'achieved_qty', 'qty_unit', 'benef_target', 'benef_reached', 'women', 'men', 'youth', 'cost_planned', 'cost_spent', 'start_date', 'end_date', 'evidence',
+    'works_kind', 'op_stage', 'grants', 'sic_training', 'sic_mentoring', 'sic_placement', 'sic_business', ...JOB_KEYS.map(k => k[0])];
   const pick = o => FIELDS.reduce((a, k) => { a[k] = o[k] === undefined ? null : o[k]; return a; }, {});
   const isApproved = r => r.approved_once !== false;
   const isApprover = (r, me) => !!me && (me.role === 'admin' || (!!r && r.responsible_uid === me.uid));
@@ -81,7 +105,10 @@ const IV = (() => {
   const entry = (p, by, proposedBy) => ({ at: new Date().toISOString(), by: by || null, proposed_by: proposedBy || null, phys_pct: num(p.phys_pct), achieved_qty: num(p.achieved_qty), benef_reached: num(p.benef_reached), proc_pct: procPct(p), global_pct: globalPct(p) });
   const CLEAR = { pending: null, pending_by: null, pending_by_email: null, pending_at: null };
 
-  const DIFF = [['name', 'Nome'], ['type', 'Tipo', v => (TYPES[v] || {}).label || v], ['description', 'Descrição'], ['partner', 'Parceiro'], ['flag', 'Estado excepcional', v => ({ suspended: 'Suspensa', cancelled: 'Cancelada' }[v] || 'Normal')], ['district', 'Distrito'], ['locality', 'Localidade'], ['site', 'Comunidade / local'],
+  const DIFF = [['name', 'Nome'], ['type', 'Tipo', v => (TYPES[v] || {}).label || v], ['description', 'Descrição'], ['partner', 'Parceiro'], ['flag', 'Estado excepcional', v => ({ suspended: 'Suspensa', cancelled: 'Cancelada' }[v] || 'Normal')], ['district', 'Distrito'], ['locality', 'Localidade'], ['site', 'Comunidade / local'], ['lat', 'Latitude'], ['lng', 'Longitude'],
+    ['works_kind', 'Tipo de obra', v => ({ rehab: 'Reabilitação', new: 'Nova (estabelecida / construída)' }[v] || v)], ['op_stage', 'Fase do sub-projecto', v => OP_STAGE[v] || v],
+    ['grants', 'Subvenções registadas', v => { const s = grantStats({ grants: v }); return v && v.length ? `${s.n} subvenções, US$ ${s.total.toLocaleString('pt-PT')}` : ''; }],
+    ...SIC_KEYS.map(([k, l]) => [k, l]), ...JOB_KEYS.map(([k, l]) => [k, 'Empregos — ' + l]),
     ['proc_steps', 'Etapas de aquisição concluídas', v => PROC_STEPS.filter(([k]) => v && v[k]).map(x => x[1]).join(', ') || 'nenhuma'], ['phys_pct', 'Progresso físico (%)'], ['target_qty', 'Meta'], ['achieved_qty', 'Alcançado'], ['benef_target', 'Beneficiários — meta'], ['benef_reached', 'Beneficiários — alcançados'], ['women', 'Mulheres'], ['men', 'Homens'], ['youth', 'Jovens'], ['cost_planned', 'Custo previsto'], ['cost_spent', 'Custo executado'], ['start_date', 'Início'], ['end_date', 'Fim previsto'], ['evidence', 'Evidências (ficheiros)', v => (v || []).length]];
   function diff(oldR, p) {
     const out = [];
@@ -97,6 +124,7 @@ const IV = (() => {
 
   // Guardar: o responsável / admin grava directamente; os outros submetem proposta.
   async function save(id, data, me, existing) {
+    data = normalize(data);
     const now = new Date().toISOString(), ref = db.collection(COL).doc(id);
     const resp = { responsible_uid: data.responsible_uid, responsible_name: data.responsible_name, responsible_email: data.responsible_email };
     const approver = me.role === 'admin' || (existing ? existing.responsible_uid === me.uid : data.responsible_uid === me.uid);
@@ -147,5 +175,5 @@ const IV = (() => {
   function localities(dcod) { return LOCATIONS.localities.filter(l => l.dcod === dcod); }
   const provinces = () => [...new Set(LOCATIONS.districts.map(d => d.prov))];
 
-  return { TYPES, COMPONENTS, PROC_STEPS, W_PROC, W_IMPL, num, procPct, implPct, globalPct, status, list, newId, save, approve, reject, remove, diff, formSource, isApprover, isApproved, pick, uploadFiles, districts, localities, provinces, MAX_FILE };
+  return { TYPES, COMPONENTS, PROC_STEPS, W_PROC, W_IMPL, num, procPct, implPct, globalPct, status, WORKS_KIND, OP_STAGE, SIC_KEYS, JOB_KEYS, unitOf, grantStats, normalize, sumKey, list, newId, save, approve, reject, remove, diff, formSource, isApprover, isApproved, pick, uploadFiles, districts, localities, provinces, MAX_FILE };
 })();

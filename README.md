@@ -998,3 +998,9 @@ Requer a regra `interventions` em `firestore.rules` (versão com aprovação). A
 
 A localização é só por nomes (província, distrito, localidade e comunidade); não há georreferenciação nem mapa.
 Em `relatorios.html` há dois relatórios à escolha: **indicadores** e **intervenções** (quadro-resumo, resumo por tipo e distrito, e uma ficha com tabelas para cada intervenção; PDF com tabelas via jsPDF + autoTable). O relatório de intervenções usa só dados aprovados. Código em `js/report-interventions.js`.
+
+## Actualização de 9/12/2026 (sugestões do Banco Mundial)
+- **Intervenções:** novo tipo "Formação de jovens (SIC)"; transferências monetárias registadas por indivíduos (cada beneficiário representa um agregado familiar); subvenções a PME com montante por subvenção e % para mulheres, jovens e pessoas com deficiência; empregos criados ou melhorados (curto/longo prazo × mulheres/homens/jovens); sub-projectos reabilitados/estabelecidos e fase (adquirido, em curso, concluído, operacional); infra-estruturas reabilitadas/construídas; mapa com coordenadas opcionais.
+- **Participação (`participacao.html`):** planeamento participativo por localidade, conselhos consultivos distritais e locais, com totais por província e distrito. Colecção `participation`.
+- **Queixas:** tratadas numa plataforma própria de queixas e reclamações (não fazem parte desta plataforma).
+- Regras novas em `firestore.rules` (`participation`): publicar no Firebase.

@@ -112,6 +112,15 @@ service cloud.firestore {
       allow delete: if isAdminGeral();
     }
 
+    // Estado do planeamento participativo e dos conselhos consultivos
+    // (documentos "loc-<código>" e "dist-<código>"). Edição directa pela
+    // equipa de reporte e pelo Administrador geral; apagar só o Administrador.
+    match /participation/{docId} {
+      allow get, list: if hasProfile();
+      allow create, update: if canSubmit();
+      allow delete: if isAdminGeral();
+    }
+
     // Colecção usada pela extensão "Trigger Email" do Firebase — quando um
     // documento é criado aqui, a extensão envia o email correspondente.
     // Só é possível CRIAR (para pedir o envio); ninguém pode ler o

@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="pt-MZ">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Participação — GORS - MOZCOMMUNITY</title>
+<link rel="icon" href="img/logo-adin.jpg" type="image/jpeg">
+<link rel="stylesheet" href="css/style.css">
+<style>
+  .tabs { display:flex; gap:6px; margin:18px 0 14px; flex-wrap:wrap; }
+  .tab { border:1px solid var(--line); background:var(--paper-raised); padding:8px 16px; border-radius:999px; cursor:pointer; font-weight:600; font-size:.88rem; color:var(--ink); }
+  .tab.on { background:var(--teal); color:#fff; border-color:var(--teal); }
+  .filters { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; }
+  .filters input, .filters select { width:auto; min-width:170px; padding:9px 10px; border:1px solid var(--line); border-radius:8px; font:inherit; background:#fff; }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin-bottom:18px; }
+  .stat { background:var(--paper-raised); border:1px solid var(--line); border-radius:var(--radius); padding:14px 16px; box-shadow:var(--shadow-card); }
+  .stat b { display:block; font-family:var(--font-display); font-size:1.7rem; color:var(--teal); line-height:1.1; }
+  .stat span { display:block; margin-top:4px; font-size:.78rem; color:var(--ink-muted); }
+  table.iv { width:100%; border-collapse:collapse; background:var(--paper-raised); border:1px solid var(--line); border-radius:10px; overflow:hidden; margin-bottom:20px; }
+  table.iv th { text-align:left; font-size:.72rem; text-transform:uppercase; letter-spacing:.05em; color:var(--ink-muted); padding:11px 12px; border-bottom:1px solid var(--line); font-family:var(--font-mono); font-weight:500; white-space:nowrap; }
+  table.iv td { padding:10px 12px; border-bottom:1px solid var(--line); font-size:.86rem; vertical-align:middle; }
+  table.iv tbody tr.click { cursor:pointer; } table.iv tbody tr.click:hover td { background:var(--teal-tint); }
+  table.iv td.n, table.iv th.n { text-align:right; }
+  .wrap { overflow-x:auto; }
+  .pbar { height:8px; min-width:70px; border-radius:99px; background:var(--line); overflow:hidden; } .pbar i { display:block; height:100%; background:var(--teal); }
+  .pl { font-size:.74rem; color:var(--ink-muted); }
+  .st { font-size:.74rem; font-weight:700; padding:3px 9px; border-radius:999px; white-space:nowrap; }
+  .st-done { background:#E3F1E8; color:#216B3E; } .st-impl { background:var(--gold-tint); color:#8A5F13; } .st-proc { background:#EAF0F5; color:#34546E; }
+  .st-pending { background:var(--gold-tint); color:#8A5F13; }
+  .st-ready { background:#EAF0F5; color:#34546E; } .st-pend { background:var(--gold-tint); color:#8A5F13; } .st-rejected { background:var(--brick-tint); color:var(--brick); }
+  .st-new { background:#ECECEC; color:#55606A; } .st-suspended { background:var(--brick-tint); color:var(--brick); } .st-cancelled { background:#ECECEC; color:#55606A; text-decoration:line-through; }
+  .overlay { position:fixed; inset:0; background:rgba(24,36,48,.55); z-index:100; display:none; overflow:auto; padding:0 12px; }
+  .overlay.open { display:block; }
+  .dialog { background:var(--paper); max-width:820px; margin:0 auto; min-height:100%; border-radius:0; box-shadow:var(--shadow-raised); }
+  .dialog header { display:flex; justify-content:space-between; gap:12px; align-items:center; padding:16px 22px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--paper); z-index:2; }
+  .dialog header h3 { margin:0; color:var(--teal); }
+  .dialog .body { padding:18px 22px 6px; }
+  .dialog footer { display:flex; gap:8px; justify-content:flex-end; padding:14px 22px; border-top:1px solid var(--line); position:sticky; bottom:0; background:var(--paper); }
+  .dialog .field input, .dialog .field select, .dialog .field textarea { width:100%; padding:10px; border:1px solid var(--line); border-radius:8px; font:inherit; background:#fff; }
+  .grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
+  .steps label { display:flex; gap:10px; align-items:center; padding:6px 0; border-bottom:1px solid var(--line); font-size:.9rem; }
+  .steps label input[type=checkbox] { width:auto; } .steps label span { flex:1; } .steps input[type=date] { width:auto; }
+  .note { background:var(--gold-tint); border:1px solid #F0D9AE; border-radius:8px; padding:10px 12px; font-size:.84rem; margin-bottom:14px; }
+  .calc { background:var(--teal-tint); border-radius:8px; padding:10px 14px; font-size:.9rem; margin:10px 0 18px; }
+  #map { height:540px; border-radius:10px; border:1px solid var(--line); }
+  .gt td, .gt th { padding:6px 8px; } .gt input[type=text], .gt input[type=number], .gt input[type=date] { width:100%; padding:6px; }
+  .hidden { display:none !important; }
+  .diff { width:100%; border-collapse:collapse; font-size:.85rem; margin:8px 0 14px; } .diff th,.diff td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; } .diff td.o { color:var(--ink-muted); text-decoration:line-through; } .diff td.nw { font-weight:700; }
+  .denied { max-width:520px; margin:60px auto; text-align:center; }
+  @media (max-width:700px){ .form-row,.grid3{ grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="container">
+    <a href="index.html" class="brand">
+      <span class="brand-mark"><img src="img/logo-adin.jpg" alt="Logótipo ADIN"></span>
+      <span class="brand-name">GORS - MOZCOMMUNITY<small>Monitoria de Indicadores — ADIN</small></span>
+    </a>
+    <button class="nav-toggle" id="nav-toggle" aria-label="Abrir menu" aria-expanded="false">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+    </button>
+    <nav class="main-nav">
+      <a href="dashboard.html">Indicadores</a>
+      <a href="intervencoes.html">Intervenções</a>
+      <a href="participacao.html" class="is-active">Participação</a>
+      <a href="relatorios.html">Relatórios</a>
+      <a href="approvals.html" id="approvals-link" style="display:none;">Aprovações</a>
+      <a href="users.html" id="users-link" style="display:none;">Utilizadores</a>
+      <span class="small-note" id="admin-name-label" style="margin-right:8px;"></span>
+      <a href="#" id="logout-link">Sair</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main-area" style="display:none;">
+  <section>
+    <div class="container">
+      <span class="eyebrow">Governação local</span>
+      <h1 style="font-size:clamp(1.6rem,3vw,2.1rem)">Participação e conselhos consultivos</h1>
+      <p class="lead" style="max-width:75ch">Estado do planeamento participativo por localidade e do funcionamento dos conselhos consultivos distritais e locais, com totais por província e distrito.</p>
+      <div class="filters">
+        <select id="f-prov"></select><select id="f-dist"></select><select id="f-status"></select>
+        <button class="btn btn-secondary btn-sm" id="csv-btn">Exportar CSV</button>
+      </div>
+      <div class="tabs"><button class="tab on" data-tab="plan">Planeamento participativo</button><button class="tab" data-tab="dc">Conselhos consultivos distritais</button><button class="tab" data-tab="lc">Conselhos consultivos locais</button></div>
+      <div id="view"></div>
+    </div>
+  </section>
+</main>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
+<script src="js/firebase-config.js"></script>
+<script src="js/store.js"></script>
+<script src="js/locations.js"></script>
+<script src="js/interventions.js"></script>
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const csvDownload = (name, head, rows) => { const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + [head, ...rows].map(x => x.map(q).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' })); a.download = name; a.click(); };
+let me = null;
+const canEdit = () => me && (me.role === 'admin' || me.role === 'submitter');
+const isAdmin = () => me && me.role === 'admin';
+$('#logout-link').addEventListener('click', e => { e.preventDefault(); ME.adminLogout().then(() => location.href = 'index.html'); });
+$('#nav-toggle').addEventListener('click', () => { const n = $('.main-nav'); const o = n.classList.toggle('is-open'); $('#nav-toggle').setAttribute('aria-expanded', String(o)); });
+function authInit(cb) {
+  ME.onAuthChange(async admin => {
+    if (!admin) { location.href = 'index.html'; return; }
+    if (admin.noProfile) { alert('A tua conta não tem permissões configuradas nesta plataforma.'); await ME.adminLogout(); location.href = 'index.html'; return; }
+    me = admin; $('#admin-name-label').textContent = admin.name;
+    if (isAdmin()) { $('#approvals-link').style.display = ''; $('#users-link').style.display = ''; }
+    $('#main-area').style.display = 'block'; cb();
+  });
+}
+
+const PST = { not_started: 'Não iniciado', initiated: 'Iniciado', completed: 'Concluído' };
+const CST = { not_operational: 'Não operacional', operational: 'Operacional' };
+const COL = 'participation';
+let recs = {}, tab = 'plan';
+const F = { prov: '', dist: '', status: '' };
+const provOf = d => (LOCATIONS.districts.find(x => x.cod === d) || {}).prov || '';
+const distName = c => (LOCATIONS.districts.find(x => x.cod === c) || {}).name || c;
+const locs = LOCATIONS.localities.map(l => ({ ...l, prov: provOf(l.dcod) }));
+const planOf = l => (recs['loc-' + l.cod] || {}).planning_status || 'not_started';
+const lcOf = l => (recs['loc-' + l.cod] || {}).council_status || 'not_operational';
+const dcOf = d => (recs['dist-' + d.cod] || {}).council_status || 'not_operational';
+authInit(async () => {
+  const o = (arr, blank) => `<option value="">${blank}</option>` + arr.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('');
+  $('#f-prov').innerHTML = o(IV.provinces().map(p => [p, p]), 'Todas as províncias');
+  fillDist(); setStatusOpts();
+  $('#f-prov').onchange = e => { F.prov = e.target.value; F.dist = ''; fillDist(); render(); };
+  $('#f-dist').onchange = e => { F.dist = e.target.value; render(); };
+  $('#f-status').onchange = e => { F.status = e.target.value; render(); };
+  document.querySelectorAll('.tab').forEach(b => b.onclick = () => { tab = b.dataset.tab; F.status = ''; setStatusOpts(); document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === b)); $('#f-dist').style.display = tab === 'dc' ? 'none' : ''; render(); });
+  $('#csv-btn').onclick = exportCsv;
+  try { const s = await db.collection(COL).get(); s.docs.forEach(d => recs[d.id] = d.data()); } catch (e) { console.error(e); alert('Não foi possível carregar os dados: ' + e.message); }
+  render();
+});
+function fillDist() { $('#f-dist').innerHTML = '<option value="">Todos os distritos</option>' + IV.districts(F.prov).map(d => `<option value="${esc(d.cod)}">${esc(d.name)}${F.prov ? '' : ' (' + esc(d.prov) + ')'}</option>`).join(''); $('#f-dist').value = F.dist; }
+function setStatusOpts() { const m = tab === 'plan' ? PST : CST; $('#f-status').innerHTML = '<option value="">Todos os estados</option>' + Object.entries(m).map(([k, v]) => `<option value="${k}">${v}</option>`).join(''); $('#f-status').value = F.status; }
+async function setStatus(id, base, field, value) {
+  if (!canEdit()) return;
+  const body = { ...base, [field]: value, updated_at: new Date().toISOString(), updated_by: me.name };
+  try { await db.collection(COL).doc(id).set(body, { merge: true }); recs[id] = { ...(recs[id] || {}), ...body }; render(); } catch (e) { console.error(e); alert('Erro ao guardar: ' + e.message); render(); }
+}
+const bar = (n, t) => `<div class="pbar"><i style="width:${t ? Math.round(n / t * 100) : 0}%"></i></div><span class="pl">${t ? Math.round(n / t * 100) : 0}%</span>`;
+const selOpts = (m, cur) => Object.entries(m).map(([k, v]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${v}</option>`).join('');
+const tbl = (head, body) => `<div class="wrap"><table class="iv"><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${body.join('') || `<tr><td colspan="${head.length}" class="pl">Sem dados.</td></tr>`}</tbody></table></div>`;
+function items() {
+  if (tab === 'dc') return IV.districts(F.prov).filter(d => (!F.status || dcOf(d) === F.status)).map(d => ({ kind: 'dist', id: 'dist-' + d.cod, d }));
+  const get = tab === 'plan' ? planOf : lcOf;
+  return locs.filter(l => (!F.prov || l.prov === F.prov) && (!F.dist || l.dcod === F.dist) && (!F.status || get(l) === F.status)).map(l => ({ kind: 'loc', id: 'loc-' + l.cod, l }));
+}
+function render() {
+  const its = items(); let html = '';
+  if (tab === 'plan') {
+    const all = locs.filter(l => (!F.prov || l.prov === F.prov) && (!F.dist || l.dcod === F.dist));
+    const c = k => all.filter(l => planOf(l) === k).length;
+    html += `<div class="stats"><div class="stat"><b>${all.length}</b><span>Localidades</span></div><div class="stat"><b>${c('not_started')}</b><span>Não iniciado</span></div><div class="stat"><b>${c('initiated')}</b><span>Iniciado</span></div><div class="stat"><b>${c('completed')}</b><span>Concluído</span></div></div>`;
+    const grp = (keyFn, labelFn) => { const m = {}; all.forEach(l => (m[keyFn(l)] = m[keyFn(l)] || []).push(l)); return Object.entries(m).map(([k, ls]) => `<tr><td>${esc(labelFn(k, ls[0]))}</td><td class="n">${ls.length}</td><td class="n">${ls.filter(l => planOf(l) === 'not_started').length}</td><td class="n">${ls.filter(l => planOf(l) === 'initiated').length}</td><td class="n">${ls.filter(l => planOf(l) === 'completed').length}</td><td>${bar(ls.filter(l => planOf(l) === 'completed').length, ls.length)}</td></tr>`); };
+    const H = h => [h, 'Localidades', 'Não iniciado', 'Iniciado', 'Concluído', '% concluído'];
+    html += `<h3>Por província</h3>${tbl(H('Província'), grp(l => l.prov, k => k))}<h3>Por distrito</h3>${tbl(H('Distrito'), grp(l => l.dcod, (k, l) => distName(k) + ' (' + l.prov + ')'))}<h3>Localidades (${its.length})</h3>`;
+    html += tbl(['Província', 'Distrito', 'Localidade', 'Estado da consulta', 'Actualizado'], its.map(({ l, id }) => `<tr><td>${esc(l.prov)}</td><td>${esc(distName(l.dcod))}</td><td>${esc(l.name)}</td><td><select data-id="${id}" data-f="planning_status" ${canEdit() ? '' : 'disabled'}>${selOpts(PST, planOf(l))}</select></td><td class="pl">${esc(((recs[id] || {}).updated_at || '').slice(0, 10))} ${esc((recs[id] || {}).updated_by || '')}</td></tr>`));
+  } else if (tab === 'dc') {
+    const all = IV.districts(F.prov); const op = a => a.filter(d => dcOf(d) === 'operational').length;
+    html += `<div class="stats"><div class="stat"><b>${all.length}</b><span>Distritos</span></div><div class="stat"><b>${op(all)}</b><span>Conselhos operacionais</span></div><div class="stat"><b>${all.length - op(all)}</b><span>Não operacionais</span></div></div>`;
+    const provs = [...new Set(all.map(d => d.prov))];
+    html += `<h3>Por província</h3>${tbl(['Província', 'Distritos', 'Operacionais', 'Não operacionais', '% operacional'], provs.map(p => { const a = all.filter(d => d.prov === p); return `<tr><td>${esc(p)}</td><td class="n">${a.length}</td><td class="n">${op(a)}</td><td class="n">${a.length - op(a)}</td><td>${bar(op(a), a.length)}</td></tr>`; }))}<h3>Distritos (${its.length})</h3>`;
+    html += tbl(['Província', 'Distrito', 'Estado do conselho distrital', 'Actualizado'], its.map(({ d, id }) => `<tr><td>${esc(d.prov)}</td><td>${esc(d.name)}</td><td><select data-id="${id}" data-f="council_status" ${canEdit() ? '' : 'disabled'}>${selOpts(CST, dcOf(d))}</select></td><td class="pl">${esc(((recs[id] || {}).updated_at || '').slice(0, 10))} ${esc((recs[id] || {}).updated_by || '')}</td></tr>`));
+  } else {
+    const all = locs.filter(l => (!F.prov || l.prov === F.prov) && (!F.dist || l.dcod === F.dist)); const op = a => a.filter(l => lcOf(l) === 'operational').length;
+    html += `<div class="stats"><div class="stat"><b>${all.length}</b><span>Localidades</span></div><div class="stat"><b>${op(all)}</b><span>Conselhos operacionais</span></div><div class="stat"><b>${all.length - op(all)}</b><span>Não operacionais</span></div></div>`;
+    const grp = (keyFn, labelFn) => { const m = {}; all.forEach(l => (m[keyFn(l)] = m[keyFn(l)] || []).push(l)); return Object.entries(m).map(([k, ls]) => `<tr><td>${esc(labelFn(k, ls[0]))}</td><td class="n">${ls.length}</td><td class="n">${op(ls)}</td><td class="n">${ls.length - op(ls)}</td><td>${bar(op(ls), ls.length)}</td></tr>`); };
+    const H = h => [h, 'Localidades', 'Operacionais', 'Não operacionais', '% operacional'];
+    html += `<h3>Por província</h3>${tbl(H('Província'), grp(l => l.prov, k => k))}<h3>Por distrito</h3>${tbl(H('Distrito'), grp(l => l.dcod, (k, l) => distName(k) + ' (' + l.prov + ')'))}<h3>Localidades (${its.length})</h3>`;
+    html += tbl(['Província', 'Distrito', 'Localidade', 'Estado do conselho local', 'Actualizado'], its.map(({ l, id }) => `<tr><td>${esc(l.prov)}</td><td>${esc(distName(l.dcod))}</td><td>${esc(l.name)}</td><td><select data-id="${id}" data-f="council_status" ${canEdit() ? '' : 'disabled'}>${selOpts(CST, lcOf(l))}</select></td><td class="pl">${esc(((recs[id] || {}).updated_at || '').slice(0, 10))} ${esc((recs[id] || {}).updated_by || '')}</td></tr>`));
+  }
+  $('#view').innerHTML = html;
+  $('#view').querySelectorAll('select[data-id]').forEach(sel => sel.onchange = () => {
+    const it = its.find(x => x.id === sel.dataset.id);
+    const base = it.kind === 'loc' ? { kind: 'locality', code: it.l.cod, name: it.l.name, district_code: it.l.dcod, province: it.l.prov } : { kind: 'district', code: it.d.cod, name: it.d.name, province: it.d.prov };
+    setStatus(sel.dataset.id, base, sel.dataset.f, sel.value);
+  });
+}
+function exportCsv() {
+  const its = items();
+  if (tab === 'dc') return csvDownload('conselhos-distritais.csv', ['Província', 'Distrito', 'Estado'], its.map(({ d }) => [d.prov, d.name, CST[dcOf(d)]]));
+  const get = tab === 'plan' ? planOf : lcOf, M = tab === 'plan' ? PST : CST;
+  csvDownload(tab === 'plan' ? 'planeamento-participativo.csv' : 'conselhos-locais.csv', ['Província', 'Distrito', 'Localidade', 'Estado'], its.map(({ l }) => [l.prov, distName(l.dcod), l.name, M[get(l)]]));
+}
+</script>
+</body>
+</html>

@@ -6,8 +6,8 @@
 const RI = (() => {
   const $ = id => document.getElementById(id);
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const fmt = v => (v == null || v === '' || isNaN(Number(v))) ? '—' : Number(v).toLocaleString('pt-PT');
-  const money = v => (v == null || v === '') ? '—' : 'US$ ' + Number(v).toLocaleString('pt-PT');
+  const fmt = v => (v == null || v === '' || isNaN(Number(v))) ? '—' : Number(v).toLocaleString('pt-PT', { useGrouping: 'always' });
+  const money = v => (v == null || v === '') ? '—' : 'US$ ' + Number(v).toLocaleString('pt-PT', { useGrouping: 'always' });
   const dt = s => { if (!s) return '—'; const p = String(s).slice(0, 10).split('-'); return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : s; };
   const T = IV.TYPES;
   const STATUS = { new: 'Não iniciada', ready: 'Pronta a iniciar', proc: 'Em aquisição', impl: 'Em implementação', done: 'Concluída', suspended: 'Suspensa', cancelled: 'Cancelada' };
@@ -55,7 +55,35 @@ const RI = (() => {
     const grp = (keyFn, labelFn) => { const m = {}; act.forEach(r => { const k = keyFn(r) || '—'; (m[k] = m[k] || []).push(r); }); return Object.entries(m).sort((a, b) => b[1].length - a[1].length).map(([k, rs]) => ({ label: labelFn(k, rs[0]), rs })); };
     const row = ({ label, rs }) => { const pp = rs.map(IV.procPct).filter(x => x != null); return [label, rs.length, rs.filter(r => IV.status(r)[0] === 'done').length, pp.length ? avg(pp) + '%' : 'n/a', avg(rs.map(IV.implPct)) + '%', avg(rs.map(IV.globalPct)) + '%', fmt(sum(rs, 'benef_reached'))];
     };
-    return { tiles, byType: grp(r => r.type, k => (T[k] || { label: k }).label).map(row), byDist: grp(r => r.district_code, (k, r) => r ? `${r.district} (${r.province})` : k).map(row) };
+    return { extras: extrasData(act), tiles, byType: grp(r => r.type, k => (T[k] || { label: k }).label).map(row), byDist: grp(r => r.district_code, (k, r) => r ? `${r.district} (${r.province})` : k).map(row) };
+  }
+  const usd = v => 'US$ ' + Number(v || 0).toLocaleString('pt-PT', { useGrouping: 'always' });
+  function extrasData(act) {
+    const out = [], sk = (l, k) => IV.sumKey(l, k);
+    const works = act.filter(r => (T[r.type] || {}).works);
+    if (works.length) {
+      const c = (type, kind) => works.filter(r => r.type === type && r.works_kind === kind).length, n = type => works.filter(r => r.type === type).length;
+      out.push(['Obras: reabilitadas e novas', ['Tipo', 'Reabilitadas', 'Novas', 'Sem classificação', 'Total'], [
+        ['Sub-projectos comunitários (reabilitados / estabelecidos)', c('subproject', 'rehab'), c('subproject', 'new'), works.filter(r => r.type === 'subproject' && !r.works_kind).length, n('subproject')],
+        ['Infra-estruturas públicas (reabilitadas / construídas)', c('infra', 'rehab'), c('infra', 'new'), works.filter(r => r.type === 'infra' && !r.works_kind).length, n('infra')]]]);
+      const sp = works.filter(r => r.type === 'subproject');
+      if (sp.length) out.push(['Sub-projectos por fase', Object.values(IV.OP_STAGE).concat(['Sem fase']), [Object.keys(IV.OP_STAGE).map(k => sp.filter(r => r.op_stage === k).length).concat([sp.filter(r => !r.op_stage).length])]]);
+    }
+    const gr = act.filter(r => (T[r.type] || {}).grants);
+    if (gr.length) {
+      const all = gr.flatMap(r => r.grants || []), g = IV.grantStats({ grants: all });
+      out.push(['Subvenções a PME: recursos por grupo', ['Grupo', 'Subvenções', 'Montante', '% do total'], [['Todas as PME', g.n, usd(g.total), g.total ? '100%' : '—'], ['PME de mulheres', all.filter(x => x.women).length, usd(g.women), g.pw + '%'], ['PME de jovens', all.filter(x => x.youth).length, usd(g.youth), g.py + '%'], ['PME de pessoas com deficiência', all.filter(x => x.pwd).length, usd(g.pwd), g.pd + '%']]]);
+    }
+    const yt = act.filter(r => (T[r.type] || {}).sic);
+    if (yt.length) out.push(['Formação de jovens (SIC)', IV.SIC_KEYS.map(k => k[1]).concat(['Jovens apoiados']), [IV.SIC_KEYS.map(k => fmt(sk(yt, k[0]))).concat([fmt(sk(yt, 'achieved_qty'))])]]);
+    const jb = act.filter(r => (T[r.type] || {}).jobs);
+    if (jb.some(r => IV.JOB_KEYS.some(k => IV.num(r[k[0]]) != null))) {
+      const S = k => sk(jb, k);
+      out.push(['Empregos criados ou melhorados', ['Duração', 'Total', 'Mulheres', 'Homens', 'Jovens'], [['Curto prazo', fmt(S('jobs_short')), fmt(S('jobs_short_w')), fmt(S('jobs_short_m')), fmt(S('jobs_short_y'))], ['Longo prazo', fmt(S('jobs_long')), fmt(S('jobs_long_w')), fmt(S('jobs_long_m')), fmt(S('jobs_long_y'))], ['Total', fmt(S('jobs_short') + S('jobs_long')), fmt(S('jobs_short_w') + S('jobs_long_w')), fmt(S('jobs_short_m') + S('jobs_long_m')), fmt(S('jobs_short_y') + S('jobs_long_y'))]]]);
+    }
+    const ct = act.filter(r => r.type === 'cash');
+    if (ct.length) out.push(['Transferências monetárias', ['Beneficiários (indivíduos; cada um representa um agregado familiar)', 'Meta', 'Alcançado'], [['Total', fmt(sk(ct, 'benef_target')), fmt(sk(ct, 'benef_reached'))], ['Mulheres', '—', fmt(sk(ct, 'women'))], ['Homens', '—', fmt(sk(ct, 'men'))], ['Jovens', '—', fmt(sk(ct, 'youth'))]]]);
+    return out;
   }
   const SUM_HEAD = ['Nº', 'Concluídas', 'Aquisição', 'Implementação', 'Global', 'Beneficiários'];
   const overview = list => list.map(r => [r.name, (T[r.type] || {}).label || r.type, [r.district, r.locality].filter(Boolean).join(' / ') || '—', pct(IV.procPct(r)), pct(IV.implPct(r)), pct(IV.globalPct(r)), fmt(r.benef_reached), IV.status(r)[1]]);
@@ -70,8 +98,18 @@ const RI = (() => {
     const steps = r.proc_applies ? IV.PROC_STEPS.map(([k, l]) => { const v = (r.proc_steps || {})[k]; return [l, v ? 'Concluída' : 'Pendente', v && v !== true ? dt(v) : '—']; }) : null;
     const hist = (r.updates || []).slice(-10).reverse().map(u => [dt(u.at), u.proposed_by || '—', u.by || '—', u.proc_pct == null ? 'n/a' : u.proc_pct + '%', t.mode === 'physical' ? (u.phys_pct == null ? '—' : u.phys_pct + '%') : fmt(u.achieved_qty), fmt(u.benef_reached), (u.global_pct == null ? '—' : u.global_pct + '%')]);
     const ev = (r.evidence || []).map(e => [e.name, e.url]);
-    return { ident, prog, ben, steps, hist, ev, g };
+    const extra = [];
+    if (r.works_kind) extra.push(['Tipo de obra', ((IV.WORKS_KIND[r.type] || {})[r.works_kind]) || r.works_kind]);
+    if (r.op_stage) extra.push(['Fase do sub-projecto', IV.OP_STAGE[r.op_stage] || r.op_stage]);
+    if (r.type === 'cash') extra.push(['Beneficiários da transferência', 'Indivíduos (cada um representa um agregado familiar)']);
+    ident.splice(2, 0, ...extra);
+    const grants = t.grants ? (() => { const g = IV.grantStats(r); return { sum: [['Todas as PME', g.n, usd(g.total), g.total ? '100%' : '—'], ['PME de mulheres', (r.grants || []).filter(x => x.women).length, usd(g.women), g.pw + '%'], ['PME de jovens', (r.grants || []).filter(x => x.youth).length, usd(g.youth), g.py + '%'], ['PME de pessoas com deficiência', (r.grants || []).filter(x => x.pwd).length, usd(g.pwd), g.pd + '%']], list: (r.grants || []).map(x => [x.ref || '—', usd(x.amount), x.women ? 'Sim' : '—', x.youth ? 'Sim' : '—', x.pwd ? 'Sim' : '—', dt(x.date)]) }; })() : null;
+    const sic = t.sic ? [IV.SIC_KEYS.map(([k]) => fmt(r[k]))] : null;
+    const jobs = (t.jobs && IV.JOB_KEYS.some(([k]) => IV.num(r[k]) != null)) ? [['Curto prazo', fmt(r.jobs_short), fmt(r.jobs_short_w), fmt(r.jobs_short_m), fmt(r.jobs_short_y)], ['Longo prazo', fmt(r.jobs_long), fmt(r.jobs_long_w), fmt(r.jobs_long_m), fmt(r.jobs_long_y)]] : null;
+    return { ident, prog, ben, steps, hist, ev, g, grants, sic, jobs };
   }
+  const GSUM_HEAD = ['Grupo', 'Subvenções', 'Montante', '% do total'], GLIST_HEAD = ['Referência da PME', 'Montante', 'Mulheres', 'Jovens', 'Pessoas c/ def.', 'Data'];
+  const JOB_HEAD = ['Duração', 'Total', 'Mulheres', 'Homens', 'Jovens'];
   const BEN_HEAD = ['Meta', 'Alcançados', '% da meta', 'Mulheres', 'Homens', 'Jovens'];
   const STEP_HEAD = ['Etapa de aquisição', 'Estado', 'Data'];
   const HIST_HEAD = ['Data', 'Proposto por', 'Aprovado por', 'Aquisição', 'Execução', 'Benef.', 'Global'];
@@ -83,12 +121,15 @@ const RI = (() => {
     current = filtered();
     const s = summary(current);
     $('ri-tiles').innerHTML = s.tiles.map(([l, n]) => `<div class="stat-tile"><div class="n" style="font-size:1.5rem">${esc(n)}</div><div class="label">${esc(l)}</div></div>`).join('');
-    $('ri-tables').innerHTML = `<h3>Por tipo de intervenção</h3>${tbl(['Tipo', ...SUM_HEAD], s.byType)}<h3>Por distrito</h3>${tbl(['Distrito', ...SUM_HEAD], s.byDist)}<h3>Quadro-resumo das intervenções (${current.length})</h3>${tbl(OV_HEAD, overview(current))}`;
+    $('ri-tables').innerHTML = `<h3>Por tipo de intervenção</h3>${tbl(['Tipo', ...SUM_HEAD], s.byType)}<h3>Por distrito</h3>${tbl(['Distrito', ...SUM_HEAD], s.byDist)}<h3>Quadro-resumo das intervenções (${current.length})</h3>${tbl(OV_HEAD, overview(current))}${s.extras.map(([t, h, b]) => `<h3>${esc(t)}</h3>${tbl(h, b.map(r => r.map(String)))}`).join('')}`;
     $('ri-fichas').innerHTML = current.length ? `<h2 style="margin:28px 0 6px">Fichas por intervenção</h2>` + current.map((r, i) => {
       const f = ficha(r);
       return `<article class="ri-ficha"><h3>${i + 1}. ${esc(r.name)} <span class="ri-st">${esc(IV.status(r)[1])} · ${f.g}%</span></h3>
         <h4>Identificação</h4>${kv(f.ident)}<h4>Progresso</h4>${kv(f.prog)}<h4>Beneficiários</h4>${tbl(BEN_HEAD, f.ben)}
         ${f.steps ? `<h4>Etapas de aquisição</h4>${tbl(STEP_HEAD, f.steps)}` : ''}
+        ${f.grants ? `<h4>Subvenções concedidas</h4>${tbl(GSUM_HEAD, f.grants.sum.map(r => r.map(String)))}${f.grants.list.length ? tbl(GLIST_HEAD, f.grants.list) : ''}` : ''}
+        ${f.sic ? `<h4>Tipo de apoio (nº de pessoas)</h4>${tbl(IV.SIC_KEYS.map(k => k[1]), f.sic)}` : ''}
+        ${f.jobs ? `<h4>Empregos criados ou melhorados</h4>${tbl(JOB_HEAD, f.jobs)}` : ''}
         <h4>Histórico de progresso aprovado</h4>${tbl(HIST_HEAD, f.hist)}
         ${f.ev.length ? `<h4>Evidências</h4><ul class="ri-ev">${f.ev.map(([n, u]) => `<li><a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a></li>`).join('')}</ul>` : ''}</article>`;
     }).join('') : '<p class="ri-muted">Nenhuma intervenção aprovada com estes filtros.</p>';
@@ -122,6 +163,7 @@ const RI = (() => {
       title('Por distrito'); run({ head: [['Distrito', ...SUM_HEAD]], body: s.byDist });
       title('Quadro-resumo das intervenções (' + current.length + ')');
       run({ head: [OV_HEAD], body: overview(current), columnStyles: { 0: { cellWidth: 120 } } });
+      s.extras.forEach(([t, h, b]) => { title(t); run({ head: [h], body: b.map(r => r.map(String)) }); });
       current.forEach((r, i) => {
         const f = ficha(r);
         doc.addPage(); y = 40;
@@ -137,6 +179,9 @@ const RI = (() => {
         sub('Progresso'); run({ body: f.prog, ...kvOpts });
         sub('Beneficiários'); run({ head: [BEN_HEAD], body: f.ben });
         if (f.steps) { sub('Etapas de aquisição'); run({ head: [STEP_HEAD], body: f.steps }); }
+        if (f.grants) { sub('Subvenções concedidas'); run({ head: [GSUM_HEAD], body: f.grants.sum.map(r => r.map(String)) }); if (f.grants.list.length) run({ head: [GLIST_HEAD], body: f.grants.list }); }
+        if (f.sic) { sub('Tipo de apoio (nº de pessoas)'); run({ head: [IV.SIC_KEYS.map(k => k[1])], body: f.sic }); }
+        if (f.jobs) { sub('Empregos criados ou melhorados'); run({ head: [JOB_HEAD], body: f.jobs }); }
         sub('Histórico de progresso aprovado'); run({ head: [HIST_HEAD], body: f.hist.length ? f.hist : [['—', '—', '—', '—', '—', '—', '—']] });
         if (f.ev.length) { sub('Evidências'); run({ head: [['Ficheiro']], body: f.ev.map(e => [e[0]]) }); }
       });
