@@ -13,13 +13,30 @@ const IV = (() => {
     cash:       { label: 'Transferência monetária',  mode: 'delivery', proc: false, site: false, gps: false, jobs: true, unit: 'beneficiários', note: 'Cada beneficiário é um indivíduo que representa um agregado familiar.' },
     grants:     { label: 'Programa de subvenções a PME', mode: 'delivery', proc: false, site: false, gps: false, jobs: true, grants: true, unit: 'subvenções' },
     youth:      { label: 'Formação de jovens (SIC)', mode: 'delivery', proc: false, site: false, gps: false, jobs: true, sic: true, unit: 'jovens apoiados' },
+    nrcf:        { label: 'Fórum Regional Consultivo do Norte (NRCF)', mode: 'delivery', proc: false, site: false, gps: false, jobs: false, forum: true, level: 'region', unit: 'reuniões' },
+    observatory: { label: 'Observatório Provincial', mode: 'delivery', proc: false, site: false, gps: false, jobs: false, forum: true, level: 'province', unit: 'reuniões' },
+    dcc:         { label: 'Conselho Consultivo Distrital', mode: 'delivery', proc: false, site: false, gps: false, jobs: false, forum: true, level: 'district', unit: 'reuniões' },
+    lcc:         { label: 'Conselho Consultivo Local', mode: 'delivery', proc: false, site: false, gps: false, jobs: false, forum: true, level: 'locality', unit: 'reuniões' },
     gbv:        { label: 'Apoio a VBG',              mode: 'delivery', proc: false, site: false, gps: false, jobs: false, unit: 'pessoas atendidas', sensitive: true },
   };
+  // Componentes e subcomponentes do POM (v.5, 27/05/2026). O tipo de intervenção
+  // decorre da subcomponente. C1 (fóruns e planos distritais) acompanha-se na página
+  // Participação; C4 é gestão do projecto — por isso não têm tipos aqui.
+  const SUBS = [
+    [['1.1.1.1', '1.1 — Fórum Regional Consultivo do Norte (NRCF)', 'nrcf'], ['1.1.1.2', '1.1 — Observatórios Provinciais', 'observatory'], ['1.1.1.3', '1.1 — Conselhos Consultivos Distritais', 'dcc'], ['1.2.3', '1.2 — Conselhos Consultivos Locais (planeamento participativo)', 'lcc']],
+    [['2.1.1', '2.1.1 — Transferências monetárias a pessoas vulneráveis', 'cash'], ['2.1.2', '2.1.2 — Formação de jovens (Centros de Incubação de Competências — SIC)', 'youth'], ['2.1.3', '2.1.3 — Empresas socioeconómicas de mulheres e jovens (subvenções)', 'grants'], ['2.2', '2.2 — Apoio a VBG e apoio psicossocial', 'gbv']],
+    [['3.1', '3.1 — Infra-estrutura comunitária resiliente ao clima', 'subproject'], ['3.2', '3.2 — Infra-estrutura pública resiliente ao clima', 'infra']],
+    []];
+  const compIdx = c => { const m = /Componente\s*(\d)/.exec(c || ''); return m ? +m[1] - 1 : -1; };
+  const compOf = c => COMPONENTS[compIdx(c)] || '';
+  const subsFor = c => SUBS[compIdx(c)] || [];
+  const subOfType = ty => { for (let i = 0; i < SUBS.length; i++) for (const s of SUBS[i]) if (s[2] === ty) return { component: COMPONENTS[i], subcomponent: s[0] }; return null; };
+  const FORUM_STAGE = { not_started: 'Não iniciado', setup: 'Em estabelecimento', operational: 'Operacional' };
   const WORKS_KIND = { subproject: { rehab: 'Reabilitado', new: 'Estabelecido (novo)' }, infra: { rehab: 'Reabilitada', new: 'Construída (nova)' } };
   const OP_STAGE = { procured: 'Adquirido', ongoing: 'Em curso', completed: 'Concluído', operational: 'Operacional' };
   const SIC_KEYS = [['sic_training', 'Formação'], ['sic_mentoring', 'Mentoria'], ['sic_placement', 'Colocação em emprego'], ['sic_business', 'Apoio ao desenvolvimento de negócios']];
   const JOB_KEYS = [['jobs_short', 'Curto prazo — total'], ['jobs_short_w', 'Curto prazo — mulheres'], ['jobs_short_m', 'Curto prazo — homens'], ['jobs_short_y', 'Curto prazo — jovens'], ['jobs_long', 'Longo prazo — total'], ['jobs_long_w', 'Longo prazo — mulheres'], ['jobs_long_m', 'Longo prazo — homens'], ['jobs_long_y', 'Longo prazo — jovens']];
-  const COMPONENTS = ['Componente 1 — Colaboração Comunidades-Governo', 'Componente 2 — Oportunidades Económicas e Emprego', 'Componente 3 — Infraestrutura Resiliente ao Clima', 'Componente 4 — Gestão do Projecto e Aprendizagem'];
+  const COMPONENTS = ['Componente 1 — Reforço da Colaboração entre Comunidades e Governo', 'Componente 2 — Acesso a Oportunidades Económicas e Emprego', 'Componente 3 — Acesso a Infra-estruturas Resilientes ao Clima', 'Componente 4 — Gestão e Coordenação do Projecto e Aprendizagem'];
   const PROC_STEPS = [
     ['prepared', 'Documentos preparados (TdR / caderno de encargos)'],
     ['launched', 'Concurso / convite lançado'],
@@ -81,6 +98,8 @@ const IV = (() => {
     d = { ...d }; const t = TYPES[d.type] || {};
     if (t.grants) { const g = grantStats(d); d.achieved_qty = g.n; if (g.total) d.cost_spent = g.total; }
     if (d.type === 'cash') { d.benef_target = d.target_qty; d.benef_reached = d.achieved_qty; }
+    { const lv = t.level; if (lv === 'region') { d.province = ''; d.district_code = ''; d.district = ''; d.locality_code = ''; d.locality = ''; } else if (lv === 'province') { d.district_code = ''; d.district = ''; d.locality_code = ''; d.locality = ''; } else if (lv === 'district') { d.locality_code = ''; d.locality = ''; } }
+    if (!t.forum) d.forum_stage = '';
     if (!t.gps) { d.lat = null; d.lng = null; }
     return d;
   }
@@ -90,7 +109,7 @@ const IV = (() => {
   // Cada intervenção tem um responsável (responsible_uid) que aprova. Quem não
   // é o responsável nem o Administrador geral só pode PROPOR alterações: ficam
   // em "pending" até o responsável aprovar ou rejeitar.
-  const FIELDS = ['type', 'name', 'description', 'component', 'partner', 'flag', 'province', 'district_code', 'district', 'locality_code', 'locality', 'site', 'lat', 'lng', 'proc_applies', 'proc_steps', 'phys_pct', 'target_qty', 'achieved_qty', 'qty_unit', 'benef_target', 'benef_reached', 'women', 'men', 'youth', 'cost_planned', 'cost_spent', 'start_date', 'end_date', 'evidence',
+  const FIELDS = ['type', 'name', 'description', 'component', 'subcomponent', 'forum_stage', 'partner', 'flag', 'province', 'district_code', 'district', 'locality_code', 'locality', 'site', 'lat', 'lng', 'proc_applies', 'proc_steps', 'phys_pct', 'target_qty', 'achieved_qty', 'qty_unit', 'benef_target', 'benef_reached', 'women', 'men', 'youth', 'cost_planned', 'cost_spent', 'start_date', 'end_date', 'evidence',
     'works_kind', 'op_stage', 'grants', 'sic_training', 'sic_mentoring', 'sic_placement', 'sic_business', ...JOB_KEYS.map(k => k[0])];
   const pick = o => FIELDS.reduce((a, k) => { a[k] = o[k] === undefined ? null : o[k]; return a; }, {});
   const isApproved = r => r.approved_once !== false;
@@ -109,7 +128,7 @@ const IV = (() => {
     ['works_kind', 'Tipo de obra', v => ({ rehab: 'Reabilitação', new: 'Nova (estabelecida / construída)' }[v] || v)], ['op_stage', 'Fase do sub-projecto', v => OP_STAGE[v] || v],
     ['grants', 'Subvenções registadas', v => { const s = grantStats({ grants: v }); return v && v.length ? `${s.n} subvenções, US$ ${s.total.toLocaleString('pt-PT')}` : ''; }],
     ...SIC_KEYS.map(([k, l]) => [k, l]), ...JOB_KEYS.map(([k, l]) => [k, 'Empregos — ' + l]),
-    ['proc_steps', 'Etapas de aquisição concluídas', v => PROC_STEPS.filter(([k]) => v && v[k]).map(x => x[1]).join(', ') || 'nenhuma'], ['phys_pct', 'Progresso físico (%)'], ['target_qty', 'Meta'], ['achieved_qty', 'Alcançado'], ['benef_target', 'Beneficiários — meta'], ['benef_reached', 'Beneficiários — alcançados'], ['women', 'Mulheres'], ['men', 'Homens'], ['youth', 'Jovens'], ['cost_planned', 'Custo previsto'], ['cost_spent', 'Custo executado'], ['start_date', 'Início'], ['end_date', 'Fim previsto'], ['evidence', 'Evidências (ficheiros)', v => (v || []).length]];
+    ['proc_steps', 'Etapas de aquisição concluídas', v => PROC_STEPS.filter(([k]) => v && v[k]).map(x => x[1]).join(', ') || 'nenhuma'], ['forum_stage', 'Estado de operacionalização', v => FORUM_STAGE[v] || '—'], ['phys_pct', 'Progresso físico (%)'], ['target_qty', 'Meta'], ['achieved_qty', 'Alcançado'], ['benef_target', 'Beneficiários — meta'], ['benef_reached', 'Beneficiários — alcançados'], ['women', 'Mulheres'], ['men', 'Homens'], ['youth', 'Jovens'], ['cost_planned', 'Custo previsto'], ['cost_spent', 'Custo executado'], ['start_date', 'Início'], ['end_date', 'Fim previsto'], ['evidence', 'Evidências (ficheiros)', v => (v || []).length]];
   function diff(oldR, p) {
     const out = [];
     DIFF.forEach(([k, label, f]) => {
@@ -175,5 +194,5 @@ const IV = (() => {
   function localities(dcod) { return LOCATIONS.localities.filter(l => l.dcod === dcod); }
   const provinces = () => [...new Set(LOCATIONS.districts.map(d => d.prov))];
 
-  return { TYPES, COMPONENTS, PROC_STEPS, W_PROC, W_IMPL, num, procPct, implPct, globalPct, status, WORKS_KIND, OP_STAGE, SIC_KEYS, JOB_KEYS, unitOf, grantStats, normalize, sumKey, list, newId, save, approve, reject, remove, diff, formSource, isApprover, isApproved, pick, uploadFiles, districts, localities, provinces, MAX_FILE };
+  return { TYPES, COMPONENTS, SUBS, compOf, subsFor, subOfType, PROC_STEPS, W_PROC, W_IMPL, num, procPct, implPct, globalPct, status, WORKS_KIND, OP_STAGE, FORUM_STAGE, SIC_KEYS, JOB_KEYS, unitOf, grantStats, normalize, sumKey, list, newId, save, approve, reject, remove, diff, formSource, isApprover, isApproved, pick, uploadFiles, districts, localities, provinces, MAX_FILE };
 })();

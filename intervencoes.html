@@ -204,6 +204,9 @@ function extras(act) {
     const S = k => IV.sumKey(jb, k);
     out.push(`<h3>Empregos criados ou melhorados</h3>` + ptbl(['Duração', 'Total', 'Mulheres', 'Homens', 'Jovens'], [['Curto prazo', fmt(S('jobs_short')), fmt(S('jobs_short_w')), fmt(S('jobs_short_m')), fmt(S('jobs_short_y'))], ['Longo prazo', fmt(S('jobs_long')), fmt(S('jobs_long_w')), fmt(S('jobs_long_m')), fmt(S('jobs_long_y'))], ['Total', fmt(S('jobs_short') + S('jobs_long')), fmt(S('jobs_short_w') + S('jobs_long_w')), fmt(S('jobs_short_m') + S('jobs_long_m')), fmt(S('jobs_short_y') + S('jobs_long_y'))]]));
   }
+  // Plataformas de diálogo (Componente 1)
+  const fr = act.filter(r => (T[r.type] || {}).forum);
+  if (fr.length) out.push(`<h3>Plataformas de diálogo (Componente 1)</h3>` + ptbl(['Plataforma', 'Nº', 'Operacionais', 'Reuniões (meta)', 'Reuniões realizadas', 'Participantes'], Object.keys(T).filter(k => T[k].forum).map(k => fr.filter(r => r.type === k)).filter(g => g.length).map(g => [T[g[0].type].label, g.length, g.filter(r => r.forum_stage === 'operational').length, fmt(IV.sumKey(g, 'target_qty')), fmt(IV.sumKey(g, 'achieved_qty')), fmt(IV.sumKey(g, 'benef_reached'))])));
   // Transferências
   const ct = act.filter(r => r.type === 'cash');
   if (ct.length) out.push(`<h3>Transferências monetárias</h3>` + ptbl(['', 'Meta', 'Alcançado'], [['Beneficiários (indivíduos; cada um representa um agregado familiar)', fmt(IV.sumKey(ct, 'benef_target')), fmt(IV.sumKey(ct, 'benef_reached'))], ['Mulheres', '', fmt(IV.sumKey(ct, 'women'))], ['Homens', '', fmt(IV.sumKey(ct, 'men'))], ['Jovens', '', fmt(IV.sumKey(ct, 'youth'))]]));
@@ -212,8 +215,9 @@ function extras(act) {
 function renderResumo(list) {
   const myPend = rows.filter(r => r.pending && IV.isApprover(r, me)).length;
   const active = list.filter(r => IV.isApproved(r) && r.flag !== 'cancelled');
-  const reached = active.reduce((s, r) => s + (IV.num(r.benef_reached) || 0), 0), target = active.reduce((s, r) => s + (IV.num(r.benef_target) || 0), 0);
-  const women = active.reduce((s, r) => s + (IV.num(r.women) || 0), 0);
+  const bAct = active.filter(r => !(T[r.type] || {}).forum);
+  const reached = bAct.reduce((s, r) => s + (IV.num(r.benef_reached) || 0), 0), target = bAct.reduce((s, r) => s + (IV.num(r.benef_target) || 0), 0);
+  const women = bAct.reduce((s, r) => s + (IV.num(r.women) || 0), 0);
   const done = active.filter(r => IV.status(r)[0] === 'done').length;
   const grp = (keyFn, labelFn) => { const m = {}; active.forEach(r => { const k = keyFn(r) || '—'; (m[k] = m[k] || []).push(r); }); return Object.entries(m).sort((a, b) => b[1].length - a[1].length).map(([k, rs]) => ({ k, label: labelFn(k, rs[0]), rs })); };
   const tbl = (head, g) => `<div class="wrap"><table class="iv"><thead><tr><th>${head}</th><th class="n">Nº</th><th class="n">Concluídas</th><th>Aquisição</th><th>Implementação</th><th>Global</th><th class="n">Beneficiários</th></tr></thead><tbody>${g.map(({ label, rs }) => { const pp = rs.map(IV.procPct).filter(x => x != null); return `<tr><td>${esc(label)}</td><td class="n">${rs.length}</td><td class="n">${rs.filter(r => IV.status(r)[0] === 'done').length}</td><td>${bar(pp.length ? avg(pp) : null)}</td><td>${bar(avg(rs.map(IV.implPct)))}</td><td>${bar(avg(rs.map(IV.globalPct)))}</td><td class="n">${fmt(rs.reduce((s, r) => s + (IV.num(r.benef_reached) || 0), 0))}</td></tr>`; }).join('') || '<tr><td colspan="7" class="pl">Sem dados.</td></tr>'}</tbody></table></div>`;
@@ -232,6 +236,7 @@ function renderResumo(list) {
 function tagLine(r) {
   const parts = [];
   const wk = (IV.WORKS_KIND[r.type] || {})[r.works_kind]; if (wk) parts.push(wk);
+  if (r.forum_stage) parts.push(IV.FORUM_STAGE[r.forum_stage]);
   if (r.op_stage) parts.push(IV.OP_STAGE[r.op_stage]);
   return parts.length ? `<br><span class="pl">${esc(parts.join(' · '))}</span>` : '';
 }
@@ -261,7 +266,7 @@ function exportCsv() {
 let SRC = null;
 function openForm(id) {
   const src = id ? rows.find(r => r.id === id) : null; SRC = src;
-  W = src ? JSON.parse(JSON.stringify(IV.formSource(src))) : { responsible_uid: isAdmin() ? me.uid : '', responsible_name: isAdmin() ? me.name : '', responsible_email: isAdmin() ? (me.email || '') : '', type: 'subproject', name: '', description: '', component: IV.COMPONENTS[2], partner: '', province: '', district_code: '', district: '', locality_code: '', locality: '', site: '', lat: '', lng: '', cost_planned: '', cost_spent: '', start_date: '', end_date: '', flag: '', proc_applies: T.subproject.proc, proc_steps: {}, phys_pct: '', target_qty: '', achieved_qty: '', qty_unit: '', benef_target: '', benef_reached: '', women: '', men: '', youth: '', evidence: [], updates: [] };
+  W = src ? JSON.parse(JSON.stringify(IV.formSource(src))) : { responsible_uid: isAdmin() ? me.uid : '', responsible_name: isAdmin() ? me.name : '', responsible_email: isAdmin() ? (me.email || '') : '', type: '', subcomponent: '', name: '', description: '', component: '', partner: '', province: '', district_code: '', district: '', locality_code: '', locality: '', site: '', lat: '', lng: '', cost_planned: '', cost_spent: '', start_date: '', end_date: '', flag: '', proc_applies: T.subproject.proc, proc_steps: {}, phys_pct: '', target_qty: '', achieved_qty: '', qty_unit: '', benef_target: '', benef_reached: '', women: '', men: '', youth: '', evidence: [], updates: [] };
   W._id = src ? src.id : IV.newId(); W._new = !src;
   drawForm(); $('#overlay').classList.add('open');
 }
@@ -275,8 +280,10 @@ function grantsBlock(dis) {
   <div class="hint">Use uma referência (código), não o nome de pessoas. Uma PME pode pertencer a mais do que um grupo.</div>`;
 }
 function drawForm() {
+  if (W.type) { const cur = IV.subsFor(W.component).find(s => s[0] === W.subcomponent && s[2] === W.type); if (!cur) { const f = IV.subOfType(W.type); if (f) { W.component = f.component; W.subcomponent = f.subcomponent; } } }
+  else W.component = IV.compOf(W.component);
   const review = !!(SRC && SRC.pending && IV.isApprover(SRC, me));
-  const dis = (canEdit() && !review) ? '' : ' disabled', t = T[W.type] || T.subproject, phys = t.mode === 'physical';
+  const dis = (canEdit() && !review) ? '' : ' disabled', t = T[W.type] || T.subproject, subs = IV.subsFor(W.component).filter(s => s[2]), lvl = t.level || 'district', phys = t.mode === 'physical';
   const approver = SRC ? IV.isApprover(SRC, me) : (isAdmin() || W.responsible_uid === me.uid);
   const respDis = (canEdit() && !review && (isAdmin() || !SRC)) ? '' : ' disabled';
   const respName = W.responsible_name || (SRC && SRC.responsible_name) || '—';
@@ -290,8 +297,10 @@ function drawForm() {
   const p = IV.procPct(W), i = IV.implPct(W), g = IV.globalPct(W);
   $('#dialog').innerHTML = `<header><h3>${W._new ? 'Nova intervenção' : esc(W.name)}</h3><button class="btn btn-ghost btn-sm" data-a="close">✕</button></header><div class="body">
   ${banner}
-  <div class="form-row"><div class="field"><label>Tipo</label><select data-k="type" data-re="1"${dis}>${opt(Object.keys(T), W.type, k => [k, T[k].label])}</select></div>
-  <div class="field"><label>Componente</label><select data-k="component"${dis}>${opt(IV.COMPONENTS, W.component, c => [c, c])}</select></div></div>
+  <div class="form-row"><div class="field"><label>Componente <span class="required">*</span></label><select data-k="component" data-re="1"${dis}><option value="">— escolher —</option>${opt(IV.COMPONENTS, W.component, c => [c, c])}</select></div>
+  <div class="field"><label>Subcomponente <span class="required">*</span></label><select data-k="subcomponent" data-re="1"${dis || (!subs.length ? ' disabled' : '')}><option value="">${W.component ? (subs.length ? '— escolher —' : 'Sem intervenções nesta componente') : 'Escolha primeiro a componente'}</option>${opt(subs, W.subcomponent, s => [s[0], s[1]])}</select></div></div>
+  ${W.type ? `<div class="hint" style="margin:-6px 0 12px">Tipo de intervenção: <b>${esc(t.label)}</b></div>` : `<div class="note">Escolha primeiro a componente e depois a subcomponente; o tipo de intervenção fica definido por ela e os restantes campos aparecem a seguir. ${W.component && !subs.length ? (IV.COMPONENTS.indexOf(W.component) === 0 ? 'A Componente 1 (fóruns de diálogo e planos distritais) acompanha-se na página Participação.' : 'A Componente 4 é de gestão do projecto e não tem intervenções a registar aqui.') : ''}</div>`}
+  <div style="${W.type ? '' : 'display:none'}">
   <div class="field"><label>Nome da intervenção <span class="required">*</span></label><input data-k="name" value="${esc(W.name)}" placeholder="${phys ? 'Ex.: Ampliação da escola primária de …' : 'Ex.: Transferências monetárias — 1.º ciclo'}"${dis}></div>
   <div class="field"><label>Responsável pela aprovação <span class="required">*</span></label><select data-k="responsible_uid" data-re="1"${respDis}><option value="">— escolher —</option>${users.map(u => `<option value="${esc(u.uid)}"${u.uid === W.responsible_uid ? ' selected' : ''}>${esc(u.name || u.email || u.uid)} (${u.role === 'admin' ? 'administrador' : 'equipa de reporte'})</option>`).join('')}</select><div class="hint">Esta pessoa aprova todas as actualizações desta intervenção.</div></div>
   <div class="field"><label>Características / descrição</label><textarea rows="3" data-k="description"${dis}>${esc(W.description || '')}</textarea></div>
@@ -299,9 +308,9 @@ function drawForm() {
   <div class="field"><label>Estado excepcional</label><select data-k="flag" data-re="1"${dis}>${opt([['', 'Normal'], ['suspended', 'Suspensa'], ['cancelled', 'Cancelada']], W.flag || '', x => x)}</select></div></div>
   <div class="form-section-title">Localização</div>
   ${t.sensitive ? '<div class="note">Apoio a VBG: registe apenas o <b>distrito</b>. Não registe locais exactos nem dados de pessoas.</div>' : ''}
-  <div class="grid3"><div class="field"><label>Província <span class="required">*</span></label><select data-k="province" data-re="1"${dis}><option value="">—</option>${opt(provs, W.province, x => [x, x])}</select></div>
-  <div class="field"><label>Distrito <span class="required">*</span></label><select data-k="district_code" data-re="1"${dis}><option value="">—</option>${opt(dists, W.district_code, d => [d.cod, d.name])}</select></div>
-  <div class="field"><label>Localidade</label><select data-k="locality_code" data-re="1"${dis}><option value="">—</option>${opt(locs, W.locality_code, l => [l.cod, l.name])}</select></div></div>
+  ${lvl === 'region' ? '<div class="note">Âmbito regional (Norte de Moçambique): não requer localização.</div>' : `<div class="grid3"><div class="field"><label>Província <span class="required">*</span></label><select data-k="province" data-re="1"${dis}><option value="">—</option>${opt(provs, W.province, x => [x, x])}</select></div>
+  ${lvl === 'province' ? '' : `<div class="field"><label>Distrito <span class="required">*</span></label><select data-k="district_code" data-re="1"${dis}><option value="">—</option>${opt(dists, W.district_code, d => [d.cod, d.name])}</select></div>`}
+  ${lvl === 'province' || lvl === 'district' && t.forum ? '' : `<div class="field"><label>Localidade${lvl === 'locality' ? ' <span class="required">*</span>' : ''}</label><select data-k="locality_code" data-re="1"${dis}><option value="">—</option>${opt(locs, W.locality_code, l => [l.cod, l.name])}</select></div>`}</div>`}
   ${t.site ? `<div class="field"><label>Comunidade / local (nome)</label><input data-k="site" value="${esc(W.site || '')}" placeholder="Ex.: bairro, aldeia ou nome do local"${dis}></div>` : ''}
   ${t.gps ? `<div class="grid3"><div class="field"><label>Latitude (opcional)</label><input data-k="lat" value="${esc(W.lat == null ? '' : W.lat)}" placeholder="-12.9734"${dis}></div><div class="field"><label>Longitude (opcional)</label><input data-k="lng" value="${esc(W.lng == null ? '' : W.lng)}" placeholder="40.5178"${dis}></div><div class="field"><label>&nbsp;</label><span class="pl">Só para mostrar no mapa; pode deixar em branco.</span></div></div>` : ''}
   ${t.works ? `<div class="form-section-title">Obra</div><div class="form-row"><div class="field"><label>Tipo de obra</label><select data-k="works_kind"${dis}><option value="">—</option>${opt(Object.entries(IV.WORKS_KIND[t.works]), W.works_kind, x => x)}</select></div>${t.works === 'subproject' ? `<div class="field"><label>Fase do sub-projecto</label><select data-k="op_stage"${dis}><option value="">—</option>${opt(Object.entries(IV.OP_STAGE), W.op_stage, x => x)}</select></div>` : ''}</div>` : ''}
@@ -315,8 +324,9 @@ function drawForm() {
           <div class="field"><label>Alcançado (${esc(IV.unitOf(W) || t.unit)})</label>${t.grants ? `<input type="number" value="${(W.grants || []).length}" disabled><div class="hint">Conta as subvenções registadas abaixo.</div>` : `<input type="number" min="0" data-k="achieved_qty" data-re="1" value="${esc(W.achieved_qty)}"${dis}>`}</div></div>`}
   ${t.sic ? `<div class="form-section-title">Tipo de apoio (nº de pessoas)</div><div class="form-row">${IV.SIC_KEYS.map(([k, l]) => `<div class="field"><label>${l}</label><input type="number" min="0" data-k="${k}" value="${esc(W[k])}"${dis}></div>`).join('')}</div>` : ''}
   ${t.grants ? grantsBlock(dis) : ''}
+  ${t.forum ? `<div class="field"><label>Estado de operacionalização</label><select data-k="forum_stage"${dis}><option value="">—</option>${opt(Object.entries(IV.FORUM_STAGE), W.forum_stage, x => x)}</select><div class="hint">Meta e alcançado acima são as reuniões previstas e realizadas.</div></div>` : ''}
   <div class="calc"><b>Aquisição:</b> ${p == null ? 'não se aplica' : p + '%'} · <b>Implementação:</b> ${i}% · <b>Global:</b> ${g}% <span class="pl">(${p == null ? 'só implementação' : Math.round(IV.W_PROC * 100) + '% aquisição + ' + Math.round(IV.W_IMPL * 100) + '% implementação'})</span></div>
-  <div class="form-section-title">Beneficiários</div>
+  <div class="form-section-title">${t.forum ? 'Participantes' : 'Beneficiários'}</div>
   ${W.type === 'cash' ? `<div class="form-row"><div class="field"><label>Mulheres</label><input type="number" min="0" data-k="women" value="${esc(W.women)}"${dis}></div><div class="field"><label>Homens</label><input type="number" min="0" data-k="men" value="${esc(W.men)}"${dis}></div><div class="field"><label>Jovens</label><input type="number" min="0" data-k="youth" value="${esc(W.youth)}"${dis}></div></div>` : `<div class="grid3"><div class="field"><label>Meta</label><input type="number" min="0" data-k="benef_target" value="${esc(W.benef_target)}"${dis}></div><div class="field"><label>Alcançados</label><input type="number" min="0" data-k="benef_reached" value="${esc(W.benef_reached)}"${dis}></div><div class="field"><label>Jovens (entre alcançados)</label><input type="number" min="0" data-k="youth" value="${esc(W.youth)}"${dis}></div></div>
   <div class="form-row"><div class="field"><label>Mulheres</label><input type="number" min="0" data-k="women" value="${esc(W.women)}"${dis}></div><div class="field"><label>Homens</label><input type="number" min="0" data-k="men" value="${esc(W.men)}"${dis}></div></div>`}
   ${t.jobs ? `<div class="form-section-title">Empregos criados ou melhorados</div><div class="grid3">${IV.JOB_KEYS.map(([k, l]) => `<div class="field"><label>${l}</label><input type="number" min="0" data-k="${k}" value="${esc(W[k])}"${dis}></div>`).join('')}</div>` : ''}
@@ -327,14 +337,16 @@ function drawForm() {
   ${(W.evidence || []).map((e, n) => `<p><a href="${esc(e.url)}" target="_blank" rel="noopener">${esc(e.name)}</a> <span class="pl">${Math.round(e.size / 1024)} KB</span> ${canEdit() ? `<button class="btn btn-ghost btn-sm" data-a="delev" data-n="${n}">✕</button>` : ''}</p>`).join('') || '<p class="pl">Sem ficheiros.</p>'}
   ${canEdit() ? '<input type="file" id="ev-file" multiple><div class="pl" id="ev-prog"></div><p class="pl">Até 5 ficheiros de cada vez, máx. 25 MB cada. Fotos e documentos do estado da obra ou da actividade.</p>' : ''}
   ${(W.updates || []).length ? `<div class="form-section-title">Histórico de progresso</div><div class="wrap"><table class="iv"><thead><tr><th>Data</th><th>Por</th><th class="n">Aquis. %</th><th class="n">Físico %</th><th class="n">Alcançado</th><th class="n">Benef.</th><th class="n">Global %</th></tr></thead><tbody>${W.updates.slice().reverse().map(u => `<tr><td>${esc((u.at || '').slice(0, 10))}</td><td>${esc(u.by || '')}</td><td class="n">${u.proc_pct ?? '—'}</td><td class="n">${u.phys_pct ?? '—'}</td><td class="n">${fmt(u.achieved_qty)}</td><td class="n">${fmt(u.benef_reached)}</td><td class="n">${u.global_pct ?? '—'}</td></tr>`).join('')}</tbody></table></div>` : ''}
-  </div><footer>${!W._new && isAdmin() ? '<button class="btn btn-secondary" data-a="del" style="margin-right:auto;color:var(--brick)">Apagar</button>' : ''}<button class="btn btn-secondary" data-a="close">${canEdit() && !review ? 'Cancelar' : 'Fechar'}</button>${review ? '<button class="btn btn-secondary" data-a="reject" style="color:var(--brick)">Rejeitar</button><button class="btn btn-primary" data-a="approve">Aprovar</button>' : (canEdit() ? `<button class="btn btn-primary" data-a="save">${approver ? 'Guardar' : 'Submeter para aprovação'}</button>` : '')}</footer>`;
+  </div></div><footer>${!W._new && isAdmin() ? '<button class="btn btn-secondary" data-a="del" style="margin-right:auto;color:var(--brick)">Apagar</button>' : ''}<button class="btn btn-secondary" data-a="close">${canEdit() && !review ? 'Cancelar' : 'Fechar'}</button>${review ? '<button class="btn btn-secondary" data-a="reject" style="color:var(--brick)">Rejeitar</button><button class="btn btn-primary" data-a="approve">Aprovar</button>' : (canEdit() ? `<button class="btn btn-primary" data-a="save">${approver ? 'Guardar' : 'Submeter para aprovação'}</button>` : '')}</footer>`;
 }
 $('#dialog').addEventListener('input', e => {
   const t = e.target; if (!W) return;
   if (t.dataset.k) {
     const k = t.dataset.k; W[k] = t.type === 'checkbox' ? t.checked : t.value;
     if (k === 'responsible_uid') { const u = users.find(x => x.uid === W.responsible_uid); W.responsible_name = u ? (u.name || u.email || '') : ''; W.responsible_email = u ? (u.email || '') : ''; }
-    if (k === 'type') { const d = T[W.type]; W.proc_applies = d.proc; if (!d.site) { W.site = ''; } if (!d.works) { W.works_kind = ''; W.op_stage = ''; } if (!d.grants) W.grants = []; }
+    if (k === 'component') { W.subcomponent = ''; W.type = ''; }
+    if (k === 'subcomponent') { const s = IV.subsFor(W.component).find(x => x[0] === W.subcomponent); W.type = s ? s[2] : ''; if (W.type) { const d0 = T[W.type]; W.proc_applies = d0.proc; if (!d0.site) W.site = ''; if (!d0.works) { W.works_kind = ''; W.op_stage = ''; } if (!d0.grants) W.grants = []; } }
+    if (k === 'type' && W.type) { const d = T[W.type]; W.proc_applies = d.proc; if (!d.site) { W.site = ''; } if (!d.works) { W.works_kind = ''; W.op_stage = ''; } if (!d.grants) W.grants = []; }
     if (k === 'province') { W.district_code = ''; W.district = ''; W.locality_code = ''; W.locality = ''; }
     if (k === 'district_code') { const d = LOCATIONS.districts.find(x => x.cod === W.district_code); W.district = d ? d.name : ''; W.locality_code = ''; W.locality = ''; }
     if (k === 'locality_code') { const l = LOCATIONS.localities.find(x => x.cod === W.locality_code); W.locality = l ? l.name : ''; }
@@ -370,9 +382,14 @@ $('#dialog').addEventListener('click', async e => {
   if (a === 'approve') { if (!confirm('Aprovar esta proposta? Os valores passam a ser os oficiais.')) return; b.disabled = true; try { await IV.approve(SRC, me); closeForm(); await load(); } catch (err) { console.error(err); alert('Erro: ' + err.message); b.disabled = false; } return; }
   if (a === 'reject') { const reason = prompt('Motivo da rejeição (será enviado a quem submeteu):'); if (reason === null) return; if (!reason.trim()) return alert('Indique o motivo da rejeição.'); b.disabled = true; try { await IV.reject(SRC, reason.trim(), me); closeForm(); await load(); } catch (err) { console.error(err); alert('Erro: ' + err.message); b.disabled = false; } return; }
   if (a === 'save') {
+    if (!W.component) return alert('Escolha a componente.');
+    if (!W.type) return alert('Escolha a subcomponente (define o tipo de intervenção).');
     if (!W.responsible_uid) return alert('Escolha o responsável pela aprovação.');
     if (!String(W.name).trim()) return alert('Indique o nome da intervenção.');
-    if (!W.province || !W.district_code) return alert('Indique a província e o distrito.');
+    { const lv = (T[W.type] || {}).level || 'district';
+      if (lv !== 'region' && !W.province) return alert('Indique a província.');
+      if ((lv === 'district' || lv === 'locality') && !W.district_code) return alert('Indique o distrito.');
+      if (lv === 'locality' && !W.locality_code) return alert('Indique a localidade.'); }
     const pc = IV.num(W.phys_pct); if (pc != null && (pc < 0 || pc > 100)) return alert('O progresso físico deve estar entre 0 e 100.');
     if ((IV.num(W.women) || 0) + (IV.num(W.men) || 0) > (IV.num(W.benef_reached) || 0) && IV.num(W.benef_reached) != null) return alert('Mulheres + homens não pode exceder os beneficiários alcançados.');
     for (const p of ['short', 'long']) { const tt = IV.num(W['jobs_' + p]); if (tt != null && (IV.num(W['jobs_' + p + '_w']) || 0) + (IV.num(W['jobs_' + p + '_m']) || 0) > tt) return alert('Empregos de ' + (p === 'short' ? 'curto' : 'longo') + ' prazo: mulheres + homens não pode exceder o total.'); }
