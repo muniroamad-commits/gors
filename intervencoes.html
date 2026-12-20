@@ -84,6 +84,7 @@
       <div class="filters" style="margin-top:6px">
         <button class="btn btn-primary btn-sm" id="new-btn" style="display:none;">+ Nova intervenção</button>
         <button class="btn btn-secondary btn-sm" id="csv-btn">Exportar CSV</button>
+        <button class="btn btn-secondary btn-sm" id="ls-btn" title="Ficheiro simples e sem dados sensíveis, para Google Sheets / Looker Studio">Exportar para Looker Studio</button>
       </div>
       <div class="filters">
         <input type="search" id="f-q" placeholder="Pesquisar…">
@@ -154,6 +155,7 @@ function setupFilters() {
   document.querySelectorAll('.tab').forEach(b => b.onclick = () => { tab = b.dataset.tab; renderAll(); });
   $('#new-btn').onclick = () => openForm(null);
   $('#csv-btn').onclick = exportCsv;
+$('#ls-btn').onclick = exportLooker;
 }
 function fillDist() {
   $('#f-dist').innerHTML = '<option value="">Todos os distritos</option>' + IV.districts(F.prov).map(d => `<option value="${d.cod}">${esc(d.name)}${F.prov ? '' : ' (' + esc(d.prov) + ')'}</option>`).join('');
@@ -254,6 +256,19 @@ function renderMapa(list) {
   pts.forEach(r => L.circleMarker([IV.num(r.lat), IV.num(r.lng)], { radius: 9, color: '#fff', weight: 2, fillColor: col[r.type] || '#9D212B', fillOpacity: .9 }).addTo(layer)
     .bindPopup(`<b>${esc(r.name)}</b><br>${esc(place(r))}<br>${esc(IV.status(r)[1])} — global ${IV.globalPct(r)}%<br>Benef.: ${fmt(IV.num(r.benef_reached))}`));
   setTimeout(() => { map.invalidateSize(); if (pts.length) map.fitBounds(pts.map(r => [IV.num(r.lat), IV.num(r.lng)]), { padding: [40, 40], maxZoom: 12 }); }, 50);
+}
+// Exportação plana para Google Sheets / Looker Studio: só intervenções aprovadas, sem dados pessoais.
+// Transferências, subvenções, formação e VBG não levam local fino nem coordenadas (protecção dos beneficiários).
+function exportLooker() {
+  const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  const head = ['id', 'intervencao', 'tipo', 'componente', 'subcomponente', 'provincia', 'distrito', 'localidade', 'latitude', 'longitude', 'lat_lng', 'estado', 'aquisicao_pct', 'implementacao_pct', 'global_pct', 'unidade_meta', 'meta', 'alcancado', 'beneficiarios_meta', 'beneficiarios_alcancados', 'mulheres', 'homens', 'jovens', 'custo_previsto_usd', 'custo_executado_usd', 'inicio', 'fim', 'estado_excepcional'];
+  const body = filtered().filter(IV.isApproved).map(r => {
+    const t = T[r.type] || {}, fine = !t.sensitive && r.type !== 'cash' && r.type !== 'grants' && r.type !== 'youth';
+    const sub = (IV.subsFor(r.component).find(s => s[0] === r.subcomponent) || [])[1] || '';
+    const hasGps = t.gps && IV.num(r.lat) != null && IV.num(r.lng) != null;
+    return [r.id || '', r.name, t.label, (r.component || '').split(' — ')[0], sub, r.province, r.district, fine ? r.locality : '', hasGps ? IV.num(r.lat) : '', hasGps ? IV.num(r.lng) : '', hasGps ? IV.num(r.lat) + ',' + IV.num(r.lng) : '', IV.status(r)[1], IV.procPct(r) ?? '', IV.implPct(r), IV.globalPct(r), t.mode === 'physical' ? '%' : (t.unit || ''), t.mode === 'physical' ? 100 : r.target_qty, t.mode === 'physical' ? r.phys_pct : r.achieved_qty, r.benef_target, r.benef_reached, r.women, r.men, r.youth, r.cost_planned, r.cost_spent, r.start_date, r.end_date, r.flag === 'suspended' ? 'Suspensa' : r.flag === 'cancelled' ? 'Cancelada' : ''];
+  });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + [head, ...body].map(x => x.map(q).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' })); a.download = 'intervencoes-looker.csv'; a.click();
 }
 function exportCsv() {
   const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
