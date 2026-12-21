@@ -16,7 +16,7 @@ const IV = (() => {
     nrcf:        { example: 'Reunião semestral do Fórum Regional do Norte — 2026', label: 'Fórum Regional Consultivo do Norte (NRCF)', mode: 'delivery', proc: false, site: false, gps: false, jobs: false, forum: true, level: 'region', unit: 'reuniões' },
     observatory: { example: 'Observatório Provincial de Cabo Delgado — 2026', label: 'Observatório Provincial', mode: 'delivery', proc: false, site: false, gps: false, jobs: false, forum: true, level: 'province', unit: 'reuniões' },
     dcc:         { example: 'Conselho Consultivo Distrital de … — reuniões trimestrais', label: 'Conselho Consultivo Distrital', mode: 'delivery', proc: false, site: false, gps: false, jobs: false, forum: true, level: 'district', unit: 'reuniões' },
-    lcc:         { example: 'Conselho Consultivo Local de … — planeamento participativo', label: 'Conselho Consultivo Local', mode: 'delivery', proc: false, site: false, gps: false, jobs: false, forum: true, level: 'locality', unit: 'reuniões' },
+    lcc:         { example: 'Conselho Consultivo Local de … — planeamento participativo', label: 'Conselho Consultivo Local', mode: 'delivery', proc: false, site: false, gps: true, jobs: false, forum: true, level: 'locality', unit: 'reuniões' },
     gbv:        { example: 'Apoio psicossocial e referência de casos de VBG — distrito de …', label: 'Apoio a VBG',              mode: 'delivery', proc: false, site: false, gps: false, jobs: false, unit: 'pessoas atendidas', sensitive: true },
   };
   // Componentes e subcomponentes do POM (v.5, 27/05/2026). O tipo de intervenção
