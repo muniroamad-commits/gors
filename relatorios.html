@@ -243,6 +243,7 @@
         <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
           <button type="button" class="btn btn-primary btn-sm" id="ri-apply">Aplicar filtros</button>
           <button type="button" class="btn btn-secondary btn-sm" id="ri-clear">Limpar filtros</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="ri-looker" title="Ficheiro simples e sem dados sensíveis, para Google Sheets / Looker Studio">Exportar para Looker Studio</button>
           <button type="button" class="btn btn-secondary btn-sm" id="ri-pdf" style="margin-left:auto; border-color:var(--teal); color:var(--teal-dark);">⬇ Descarregar relatório em PDF</button>
         </div>
       </div>
@@ -1281,6 +1282,8 @@ document.getElementById('nav-toggle')?.addEventListener('click', () => {
 });
 </script>
 <script src="js/report-interventions.js"></script>
+<script src="js/looker-export.js"></script>
+<script>document.getElementById('ri-looker').onclick = exportLooker;</script>
 <script>
 // Escolha do tipo de relatório: indicadores ou intervenções
 document.querySelectorAll('.rep-tab').forEach(b => b.addEventListener('click', () => {

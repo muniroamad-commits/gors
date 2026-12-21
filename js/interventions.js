@@ -34,7 +34,7 @@ const IV = (() => {
   const FORUM_STAGE = { not_started: 'Não iniciado', setup: 'Em estabelecimento', operational: 'Operacional' };
   const WORKS_KIND = { subproject: { rehab: 'Reabilitado', new: 'Estabelecido (novo)' }, infra: { rehab: 'Reabilitada', new: 'Construída (nova)' } };
   const OP_STAGE = { procured: 'Adquirido', ongoing: 'Em curso', completed: 'Concluído', operational: 'Operacional' };
-  const SIC_KEYS = [['sic_training', 'Formação'], ['sic_mentoring', 'Mentoria'], ['sic_placement', 'Colocação em emprego'], ['sic_business', 'Apoio ao desenvolvimento de negócios']];
+  const SIC_KEYS = [['sic_training', 'Jovens formados']];
   const JOB_KEYS = [['jobs_short', 'Curto prazo — total'], ['jobs_short_w', 'Curto prazo — mulheres'], ['jobs_short_m', 'Curto prazo — homens'], ['jobs_short_y', 'Curto prazo — jovens'], ['jobs_long', 'Médio/longo prazo — total'], ['jobs_long_w', 'Médio/longo prazo — mulheres'], ['jobs_long_m', 'Médio/longo prazo — homens'], ['jobs_long_y', 'Médio/longo prazo — jovens']];
   // Fonte dos empregos segundo o PAD (Quadro de Resultados, indicador "Empregos melhores e mais bem remunerados"):
   // curto prazo = construção/reabilitação de infra-estruturas; médio/longo prazo = transferências monetárias,
