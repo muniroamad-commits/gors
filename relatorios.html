@@ -247,6 +247,12 @@
           <button type="button" class="btn btn-secondary btn-sm" id="ri-pdf" style="margin-left:auto; border-color:var(--teal); color:var(--teal-dark);">⬇ Descarregar relatório em PDF</button>
         </div>
       </div>
+      <details id="ri-unicos" class="card" style="padding:12px 16px; margin:12px 0;">
+        <summary style="cursor:pointer; font-weight:600;">Beneficiários únicos (deduplicados) por distrito — alimenta o Total de beneficiários do painel</summary>
+        <p class="pl" style="margin:8px 0;">Uma pessoa pode beneficiar de várias intervenções, por isso este número <b>não</b> é a soma das intervenções. Preencha, por distrito, o total de pessoas diferentes (depois de retirar duplicações pelos códigos únicos de beneficiário). Só aparecem distritos com intervenções aprovadas.</p>
+        <div id="ri-unicos-body"></div>
+        <div style="display:flex; gap:10px; align-items:center; margin-top:8px;"><button type="button" class="btn btn-primary btn-sm" id="ri-unicos-save">Guardar beneficiários únicos</button><span class="pl" id="ri-unicos-total"></span></div>
+      </details>
       <div class="stat-grid" id="ri-tiles"></div>
       <div id="ri-tables"></div>
       <div id="ri-fichas"></div>

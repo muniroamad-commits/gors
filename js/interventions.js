@@ -119,7 +119,7 @@ const IV = (() => {
   // Cada intervenção tem um responsável (responsible_uid) que aprova. Quem não
   // é o responsável nem o Administrador geral só pode PROPOR alterações: ficam
   // em "pending" até o responsável aprovar ou rejeitar.
-  const FIELDS = ['type', 'name', 'description', 'component', 'subcomponent', 'forum_stage', 'partner', 'flag', 'province', 'district_code', 'district', 'locality_code', 'locality', 'site', 'lat', 'lng', 'proc_applies', 'proc_steps', 'phys_pct', 'target_qty', 'achieved_qty', 'qty_unit', 'benef_target', 'benef_reached', 'benef_users', 'benef_unique', 'women', 'men', 'youth', 'st_host', 'st_disp', 'st_ret', 'pwd', 'cost_planned', 'cost_spent', 'start_date', 'end_date', 'evidence',
+  const FIELDS = ['type', 'name', 'description', 'component', 'subcomponent', 'forum_stage', 'partner', 'flag', 'province', 'district_code', 'district', 'locality_code', 'locality', 'site', 'lat', 'lng', 'proc_applies', 'proc_steps', 'phys_pct', 'target_qty', 'achieved_qty', 'qty_unit', 'benef_target', 'benef_reached', 'benef_users', 'women', 'men', 'youth', 'st_host', 'st_disp', 'st_ret', 'pwd', 'cost_planned', 'cost_spent', 'start_date', 'end_date', 'evidence',
     'works_kind', 'op_stage', 'grants', 'sic_training', 'sic_mentoring', 'sic_placement', 'sic_business', ...JOB_KEYS.map(k => k[0])];
   const pick = o => FIELDS.reduce((a, k) => { a[k] = o[k] === undefined ? null : o[k]; return a; }, {});
   const isApproved = r => r.approved_once !== false;
@@ -138,7 +138,7 @@ const IV = (() => {
     ['works_kind', 'Tipo de obra', v => ({ rehab: 'Reabilitação', new: 'Nova (estabelecida / construída)' }[v] || v)], ['op_stage', 'Fase do sub-projecto', v => OP_STAGE[v] || v],
     ['grants', 'Subvenções registadas', v => { const s = grantStats({ grants: v }); return v && v.length ? `${s.n} subvenções, US$ ${s.total.toLocaleString('pt-PT')}` : ''; }],
     ...SIC_KEYS.map(([k, l]) => [k, l]), ...JOB_KEYS.map(([k, l]) => [k, 'Empregos — ' + l]),
-    ['proc_steps', 'Etapas de aquisição concluídas', v => PROC_STEPS.filter(([k]) => v && v[k]).map(x => x[1]).join(', ') || 'nenhuma'], ['forum_stage', 'Estado de operacionalização', v => FORUM_STAGE[v] || '—'], ['phys_pct', 'Progresso físico (%)'], ['target_qty', 'Meta'], ['achieved_qty', 'Alcançado'], ['benef_target', 'Beneficiários — meta'], ['benef_reached', 'Beneficiários — alcançados'], ['benef_users', 'Utentes/residentes da infra-estrutura concluída'], ['benef_unique', 'Beneficiários totais deduplicados'], ['women', 'Mulheres'], ['men', 'Homens'], ['youth', 'Jovens'], ['st_host', 'Anfitriões'], ['st_disp', 'Deslocados'], ['st_ret', 'Retornados'], ['pwd', 'Com deficiência'], ['cost_planned', 'Custo previsto'], ['cost_spent', 'Custo executado'], ['start_date', 'Início'], ['end_date', 'Fim previsto'], ['evidence', 'Evidências (ficheiros)', v => (v || []).length]];
+    ['proc_steps', 'Etapas de aquisição concluídas', v => PROC_STEPS.filter(([k]) => v && v[k]).map(x => x[1]).join(', ') || 'nenhuma'], ['forum_stage', 'Estado de operacionalização', v => FORUM_STAGE[v] || '—'], ['phys_pct', 'Progresso físico (%)'], ['target_qty', 'Meta'], ['achieved_qty', 'Alcançado'], ['benef_target', 'Beneficiários — meta'], ['benef_reached', 'Beneficiários — alcançados'], ['benef_users', 'Utentes/residentes da infra-estrutura concluída'], ['women', 'Mulheres'], ['men', 'Homens'], ['youth', 'Jovens'], ['st_host', 'Anfitriões'], ['st_disp', 'Deslocados'], ['st_ret', 'Retornados'], ['pwd', 'Com deficiência'], ['cost_planned', 'Custo previsto'], ['cost_spent', 'Custo executado'], ['start_date', 'Início'], ['end_date', 'Fim previsto'], ['evidence', 'Evidências (ficheiros)', v => (v || []).length]];
   function diff(oldR, p) {
     const out = [];
     DIFF.forEach(([k, label, f]) => {
@@ -204,5 +204,7 @@ const IV = (() => {
   function localities(dcod) { return LOCATIONS.localities.filter(l => l.dcod === dcod); }
   const provinces = () => [...new Set(LOCATIONS.districts.map(d => d.prov))];
 
-  return { TYPES, COMPONENTS, SUBS, compOf, subsFor, subOfType, PROC_STEPS, W_PROC, W_IMPL, num, procPct, implPct, globalPct, status, WORKS_KIND, OP_STAGE, FORUM_STAGE, SIC_KEYS, JOB_KEYS, JOB_SRC, unitOf, grantStats, normalize, sumKey, list, newId, save, approve, reject, remove, diff, formSource, isApprover, isApproved, pick, uploadFiles, districts, localities, provinces, MAX_FILE };
+  // Quadro de resultados: média de utentes por infra-estrutura concluída (222 000 ≈ 10 distritos × 22 000; 560 000 = 80 × 7 000)
+  const UTENTES_REF = { infra: 22000, subproject: 7000 };
+  return { UTENTES_REF, TYPES, COMPONENTS, SUBS, compOf, subsFor, subOfType, PROC_STEPS, W_PROC, W_IMPL, num, procPct, implPct, globalPct, status, WORKS_KIND, OP_STAGE, FORUM_STAGE, SIC_KEYS, JOB_KEYS, JOB_SRC, unitOf, grantStats, normalize, sumKey, list, newId, save, approve, reject, remove, diff, formSource, isApprover, isApproved, pick, uploadFiles, districts, localities, provinces, MAX_FILE };
 })();

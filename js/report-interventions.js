@@ -14,6 +14,20 @@ const RI = (() => {
   let all = [], users = [], loaded = false, current = [];
   const F = { type: '', prov: '', dist: '', status: '', resp: '' };
 
+  // Beneficiários únicos (deduplicados) por distrito: documento participation/unicos {d: {código: n}}
+  async function renderUnicos() {
+    let saved = {};
+    try { const s = await db.collection('participation').doc('unicos').get(); if (s.exists) saved = (s.data() || {}).d || {}; } catch (e) { console.error(e); }
+    const dists = IV.districts().filter(d => all.some(r => r.district_code === d.cod));
+    const upd = () => { const t = [...document.querySelectorAll('#ri-unicos-body input')].reduce((a, i) => a + (Number(i.value) || 0), 0); $('ri-unicos-total').textContent = 'Total deduplicado: ' + t.toLocaleString('pt-PT', { useGrouping: 'always' }); };
+    $('ri-unicos-body').innerHTML = dists.length ? `<div class="filters-grid">${dists.map(d => `<div class="field" style="margin:0;"><label>${esc(d.name)} <span class="pl">(${esc(d.prov)})</span></label><input type="number" min="0" data-cod="${esc(d.cod)}" value="${esc(saved[d.cod] ?? '')}"></div>`).join('')}</div>` : '<p class="pl">Sem intervenções aprovadas.</p>';
+    document.querySelectorAll('#ri-unicos-body input').forEach(i => i.oninput = upd); upd();
+    $('ri-unicos-save').onclick = async () => {
+      const d = {}; document.querySelectorAll('#ri-unicos-body input').forEach(i => { if (i.value !== '' && Number(i.value) >= 0) d[i.dataset.cod] = Number(i.value); });
+      try { await db.collection('participation').doc('unicos').set({ d, updated_at: new Date().toISOString() }, { merge: false }); alert('Beneficiários únicos guardados.'); } catch (e) { console.error(e); alert('Erro ao guardar: ' + e.message); }
+    };
+  }
+
   async function init() {
     if (loaded) return; loaded = true;
     try { all = (await IV.list()).filter(IV.isApproved); } catch (e) { console.error(e); alert('Não foi possível carregar as intervenções: ' + e.message); }
@@ -26,6 +40,7 @@ const RI = (() => {
     const respIds = [...new Set(all.map(r => r.responsible_uid).filter(Boolean))];
     $('ri-resp').innerHTML = opt(respIds.map(id => [id, (all.find(r => r.responsible_uid === id) || {}).responsible_name || id]), 'Todos');
     fillDist();
+    await renderUnicos();
     $('ri-prov').onchange = e => { F.prov = e.target.value; F.dist = ''; fillDist(); };
     $('ri-dist').onchange = e => { F.dist = e.target.value; };
     $('ri-type').onchange = e => { F.type = e.target.value; };
