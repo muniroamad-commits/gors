@@ -12,14 +12,14 @@ async function exportLooker() {
   const T = IV.TYPES, all = (await IV.list()).filter(IV.isApproved);
   const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
   // Tabela única para o Looker: linhas "Intervenção" + linhas "Perfil" dos beneficiários.
-  const head = ['id', 'intervencao', 'tipo', 'componente', 'subcomponente', 'provincia', 'distrito', 'localidade', 'latitude', 'longitude', 'lat_lng', 'estado', 'aquisicao_pct', 'implementacao_pct', 'global_pct', 'unidade_meta', 'meta', 'alcancado', 'beneficiarios_meta', 'beneficiarios_alcancados', 'mulheres', 'homens', 'jovens', 'custo_previsto_usd', 'custo_executado_usd', 'inicio', 'fim', 'estado_excepcional', 'empregos_curto_prazo', 'empregos_longo_prazo', 'empregos_total', 'empregos_mulheres', 'empregos_jovens',
+  const head = ['id', 'intervencao', 'tipo', 'componente', 'subcomponente', 'provincia', 'distrito', 'localidade', 'latitude', 'longitude', 'lat_lng', 'estado', 'aquisicao_pct', 'implementacao_pct', 'global_pct', 'unidade_meta', 'meta', 'alcancado', 'beneficiarios_meta', 'beneficiarios_alcancados', 'mulheres', 'homens', 'jovens', 'custo_previsto_usd', 'custo_executado_usd', 'inicio', 'fim', 'estado_excepcional', 'empregos_curto_prazo', 'empregos_longo_prazo', 'empregos_total', 'empregos_mulheres', 'empregos_jovens', 'utentes_infra', 'beneficiarios_unicos',
     'registo', 'perfil', 'grupo', 'pessoas'];
   const NI = 1; // colunas antes de perfil (só 'registo')
   const body = all.map(r => {
     const t = T[r.type] || {}, fine = !t.sensitive && r.type !== 'cash' && r.type !== 'grants' && r.type !== 'youth';
     const sub = (IV.subsFor(r.component).find(s => s[0] === r.subcomponent) || [])[1] || '';
     const hasGps = t.gps && IV.num(r.lat) != null && IV.num(r.lng) != null;
-    return [r.id || '', r.name, t.label, (r.component || '').split(' — ')[0], sub, r.province, r.district, fine ? r.locality : '', hasGps ? IV.num(r.lat) : '', hasGps ? IV.num(r.lng) : '', hasGps ? IV.num(r.lat) + ',' + IV.num(r.lng) : '', IV.status(r)[1], IV.procPct(r) ?? '', IV.implPct(r), IV.globalPct(r), t.mode === 'physical' ? '%' : (t.unit || ''), t.mode === 'physical' ? 100 : r.target_qty, t.mode === 'physical' ? r.phys_pct : r.achieved_qty, r.benef_target, r.benef_reached, r.women, r.men, r.youth, r.cost_planned, r.cost_spent, r.start_date, r.end_date, r.flag === 'suspended' ? 'Suspensa' : r.flag === 'cancelled' ? 'Cancelada' : '', ...jobsCols(r, t),
+    return [r.id || '', r.name, t.label, (r.component || '').split(' — ')[0], sub, r.province, r.district, fine ? r.locality : '', hasGps ? IV.num(r.lat) : '', hasGps ? IV.num(r.lng) : '', hasGps ? IV.num(r.lat) + ',' + IV.num(r.lng) : '', IV.status(r)[1], IV.procPct(r) ?? '', IV.implPct(r), IV.globalPct(r), t.mode === 'physical' ? '%' : (t.unit || ''), t.mode === 'physical' ? 100 : r.target_qty, t.mode === 'physical' ? r.phys_pct : r.achieved_qty, r.benef_target, r.benef_reached, r.women, r.men, r.youth, r.cost_planned, r.cost_spent, r.start_date, r.end_date, r.flag === 'suspended' ? 'Suspensa' : r.flag === 'cancelled' ? 'Cancelada' : '', ...jobsCols(r, t), t.works && IV.status(r)[0] === 'done' ? (IV.num(r.benef_users) ?? '') : '', t.forum ? '' : (IV.num(r.benef_unique) ?? ''),
       'Intervenção', ...Array(NI - 1).fill(''), '', '', ''];
   });
   // Perfil dos beneficiários (formato longo: uma linha por grupo; só agregados por intervenção, localização ao nível do distrito)
@@ -28,7 +28,7 @@ async function exportLooker() {
     const t = T[r.type] || {}; if (t.forum) return;
     const sub = (IV.subsFor(r.component).find(x => x[0] === r.subcomponent) || [])[1] || '';
     const reached = IV.num(r.benef_reached), n = v => IV.num(v);
-    const add = (dim, g, v) => { if (v != null && v >= 0) { const b = Array(33).fill(''); b[0] = r.id || ''; b[1] = r.name; b[2] = t.label; b[3] = (r.component || '').split(' — ')[0]; b[4] = sub; b[5] = r.province; b[6] = r.district; b[11] = IV.status(r)[1]; perfil.push([...b, 'Perfil', ...Array(NI - 1).fill(''), dim, g, v]); } };
+    const add = (dim, g, v) => { if (v != null && v >= 0) { const b = Array(35).fill(''); b[0] = r.id || ''; b[1] = r.name; b[2] = t.label; b[3] = (r.component || '').split(' — ')[0]; b[4] = sub; b[5] = r.province; b[6] = r.district; b[11] = IV.status(r)[1]; perfil.push([...b, 'Perfil', ...Array(NI - 1).fill(''), dim, g, v]); } };
     add('Género', 'Feminino', n(r.women)); add('Género', 'Masculino', n(r.men));
     add('Faixa etária', 'Jovens', n(r.youth)); if (reached != null && n(r.youth) != null) add('Faixa etária', 'Adultos', Math.max(0, reached - n(r.youth)));
     add('Estatuto', 'Anfitrião', n(r.st_host)); add('Estatuto', 'Deslocado', n(r.st_disp)); add('Estatuto', 'Retornado', n(r.st_ret));
