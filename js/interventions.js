@@ -35,7 +35,17 @@ const IV = (() => {
   const WORKS_KIND = { subproject: { rehab: 'Reabilitado', new: 'Estabelecido (novo)' }, infra: { rehab: 'Reabilitada', new: 'Construída (nova)' } };
   const OP_STAGE = { procured: 'Adquirido', ongoing: 'Em curso', completed: 'Concluído', operational: 'Operacional' };
   const SIC_KEYS = [['sic_training', 'Formação'], ['sic_mentoring', 'Mentoria'], ['sic_placement', 'Colocação em emprego'], ['sic_business', 'Apoio ao desenvolvimento de negócios']];
-  const JOB_KEYS = [['jobs_short', 'Curto prazo — total'], ['jobs_short_w', 'Curto prazo — mulheres'], ['jobs_short_m', 'Curto prazo — homens'], ['jobs_short_y', 'Curto prazo — jovens'], ['jobs_long', 'Longo prazo — total'], ['jobs_long_w', 'Longo prazo — mulheres'], ['jobs_long_m', 'Longo prazo — homens'], ['jobs_long_y', 'Longo prazo — jovens']];
+  const JOB_KEYS = [['jobs_short', 'Curto prazo — total'], ['jobs_short_w', 'Curto prazo — mulheres'], ['jobs_short_m', 'Curto prazo — homens'], ['jobs_short_y', 'Curto prazo — jovens'], ['jobs_long', 'Médio/longo prazo — total'], ['jobs_long_w', 'Médio/longo prazo — mulheres'], ['jobs_long_m', 'Médio/longo prazo — homens'], ['jobs_long_y', 'Médio/longo prazo — jovens']];
+  // Fonte dos empregos segundo o PAD (Quadro de Resultados, indicador "Empregos melhores e mais bem remunerados"):
+  // curto prazo = construção/reabilitação de infra-estruturas; médio/longo prazo = transferências monetárias,
+  // subvenções a empresas, qualificação de jovens nos SIC e operação de longo prazo dos sub-projectos comunitários.
+  const JOB_SRC = {
+    subproject: { short: 'Construção/reabilitação do sub-projecto (curto prazo)', long: 'Operação de longo prazo do sub-projecto (médio/longo prazo)' },
+    infra: { short: 'Construção/reabilitação de infra-estrutura pública (curto prazo)' },
+    cash: { long: 'Transferências monetárias (médio/longo prazo)' },
+    grants: { long: 'Subvenções a empresas socioeconómicas (médio/longo prazo)' },
+    youth: { long: 'Qualificação de jovens nos SIC (médio/longo prazo)' }
+  };
   const COMPONENTS = ['Componente 1 — Reforço da Colaboração entre Comunidades e Governo', 'Componente 2 — Acesso a Oportunidades Económicas e Emprego', 'Componente 3 — Acesso a Infra-estruturas Resilientes ao Clima', 'Componente 4 — Gestão e Coordenação do Projecto e Aprendizagem'];
   const PROC_STEPS = [
     ['prepared', 'Documentos preparados (TdR / caderno de encargos)'],
@@ -194,5 +204,5 @@ const IV = (() => {
   function localities(dcod) { return LOCATIONS.localities.filter(l => l.dcod === dcod); }
   const provinces = () => [...new Set(LOCATIONS.districts.map(d => d.prov))];
 
-  return { TYPES, COMPONENTS, SUBS, compOf, subsFor, subOfType, PROC_STEPS, W_PROC, W_IMPL, num, procPct, implPct, globalPct, status, WORKS_KIND, OP_STAGE, FORUM_STAGE, SIC_KEYS, JOB_KEYS, unitOf, grantStats, normalize, sumKey, list, newId, save, approve, reject, remove, diff, formSource, isApprover, isApproved, pick, uploadFiles, districts, localities, provinces, MAX_FILE };
+  return { TYPES, COMPONENTS, SUBS, compOf, subsFor, subOfType, PROC_STEPS, W_PROC, W_IMPL, num, procPct, implPct, globalPct, status, WORKS_KIND, OP_STAGE, FORUM_STAGE, SIC_KEYS, JOB_KEYS, JOB_SRC, unitOf, grantStats, normalize, sumKey, list, newId, save, approve, reject, remove, diff, formSource, isApprover, isApproved, pick, uploadFiles, districts, localities, provinces, MAX_FILE };
 })();

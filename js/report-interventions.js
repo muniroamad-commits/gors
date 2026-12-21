@@ -79,7 +79,7 @@ const RI = (() => {
     const jb = act.filter(r => (T[r.type] || {}).jobs);
     if (jb.some(r => IV.JOB_KEYS.some(k => IV.num(r[k[0]]) != null))) {
       const S = k => sk(jb, k);
-      out.push(['Empregos criados ou melhorados', ['Duração', 'Total', 'Mulheres', 'Homens', 'Jovens'], [['Curto prazo', fmt(S('jobs_short')), fmt(S('jobs_short_w')), fmt(S('jobs_short_m')), fmt(S('jobs_short_y'))], ['Longo prazo', fmt(S('jobs_long')), fmt(S('jobs_long_w')), fmt(S('jobs_long_m')), fmt(S('jobs_long_y'))], ['Total', fmt(S('jobs_short') + S('jobs_long')), fmt(S('jobs_short_w') + S('jobs_long_w')), fmt(S('jobs_short_m') + S('jobs_long_m')), fmt(S('jobs_short_y') + S('jobs_long_y'))]]]);
+      out.push(['Empregos criados ou melhorados', ['Duração', 'Total', 'Mulheres', 'Homens', 'Jovens'], [['Curto prazo', fmt(S('jobs_short')), fmt(S('jobs_short_w')), fmt(S('jobs_short_m')), fmt(S('jobs_short_y'))], ['Médio/longo prazo', fmt(S('jobs_long')), fmt(S('jobs_long_w')), fmt(S('jobs_long_m')), fmt(S('jobs_long_y'))], ['Total', fmt(S('jobs_short') + S('jobs_long')), fmt(S('jobs_short_w') + S('jobs_long_w')), fmt(S('jobs_short_m') + S('jobs_long_m')), fmt(S('jobs_short_y') + S('jobs_long_y'))]]]);
     }
     const fr = act.filter(r => (T[r.type] || {}).forum);
     if (fr.length) out.push(['Plataformas de diálogo (Componente 1)', ['Plataforma', 'Nº', 'Operacionais', 'Reuniões (meta)', 'Reuniões realizadas', 'Participantes'], Object.keys(T).filter(k => T[k].forum).map(k => fr.filter(r => r.type === k)).filter(g => g.length).map(g => [T[g[0].type].label, g.length, g.filter(r => r.forum_stage === 'operational').length, fmt(sk(g, 'target_qty')), fmt(sk(g, 'achieved_qty')), fmt(sk(g, 'benef_reached'))])]);
@@ -108,7 +108,7 @@ const RI = (() => {
     ident.splice(2, 0, ...extra);
     const grants = t.grants ? (() => { const g = IV.grantStats(r); return { sum: [['Todas as PME', g.n, usd(g.total), g.total ? '100%' : '—'], ['PME de mulheres', (r.grants || []).filter(x => x.women).length, usd(g.women), g.pw + '%'], ['PME de jovens', (r.grants || []).filter(x => x.youth).length, usd(g.youth), g.py + '%'], ['PME de pessoas com deficiência', (r.grants || []).filter(x => x.pwd).length, usd(g.pwd), g.pd + '%']], list: (r.grants || []).map(x => [x.ref || '—', usd(x.amount), x.women ? 'Sim' : '—', x.youth ? 'Sim' : '—', x.pwd ? 'Sim' : '—', dt(x.date)]) }; })() : null;
     const sic = t.sic ? [IV.SIC_KEYS.map(([k]) => fmt(r[k]))] : null;
-    const jobs = (t.jobs && IV.JOB_KEYS.some(([k]) => IV.num(r[k]) != null)) ? [['Curto prazo', fmt(r.jobs_short), fmt(r.jobs_short_w), fmt(r.jobs_short_m), fmt(r.jobs_short_y)], ['Longo prazo', fmt(r.jobs_long), fmt(r.jobs_long_w), fmt(r.jobs_long_m), fmt(r.jobs_long_y)]] : null;
+    const jobs = (t.jobs && IV.JOB_KEYS.some(([k]) => IV.num(r[k]) != null)) ? [['Curto prazo', fmt(r.jobs_short), fmt(r.jobs_short_w), fmt(r.jobs_short_m), fmt(r.jobs_short_y)], ['Médio/longo prazo', fmt(r.jobs_long), fmt(r.jobs_long_w), fmt(r.jobs_long_m), fmt(r.jobs_long_y)]] : null;
     const benLabel = t.forum ? 'Participantes' : 'Beneficiários';
     return { benLabel, ident, prog, ben, steps, hist, ev, g, grants, sic, jobs };
   }

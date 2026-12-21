@@ -204,7 +204,7 @@ function extras(act) {
   const jb = act.filter(r => (T[r.type] || {}).jobs);
   if (jb.some(r => IV.JOB_KEYS.some(k => IV.num(r[k[0]]) != null))) {
     const S = k => IV.sumKey(jb, k);
-    out.push(`<h3>Empregos criados ou melhorados</h3>` + ptbl(['Duração', 'Total', 'Mulheres', 'Homens', 'Jovens'], [['Curto prazo', fmt(S('jobs_short')), fmt(S('jobs_short_w')), fmt(S('jobs_short_m')), fmt(S('jobs_short_y'))], ['Longo prazo', fmt(S('jobs_long')), fmt(S('jobs_long_w')), fmt(S('jobs_long_m')), fmt(S('jobs_long_y'))], ['Total', fmt(S('jobs_short') + S('jobs_long')), fmt(S('jobs_short_w') + S('jobs_long_w')), fmt(S('jobs_short_m') + S('jobs_long_m')), fmt(S('jobs_short_y') + S('jobs_long_y'))]]));
+    out.push(`<h3>Empregos criados ou melhorados</h3>` + ptbl(['Duração', 'Total', 'Mulheres', 'Homens', 'Jovens'], [['Curto prazo', fmt(S('jobs_short')), fmt(S('jobs_short_w')), fmt(S('jobs_short_m')), fmt(S('jobs_short_y'))], ['Médio/longo prazo', fmt(S('jobs_long')), fmt(S('jobs_long_w')), fmt(S('jobs_long_m')), fmt(S('jobs_long_y'))], ['Total', fmt(S('jobs_short') + S('jobs_long')), fmt(S('jobs_short_w') + S('jobs_long_w')), fmt(S('jobs_short_m') + S('jobs_long_m')), fmt(S('jobs_short_y') + S('jobs_long_y'))]]));
   }
   // Plataformas de diálogo (Componente 1)
   const fr = act.filter(r => (T[r.type] || {}).forum);
@@ -270,8 +270,8 @@ async function exportLooker() {
   const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
   // Tabela única para o Looker: linhas "Intervenção" + linhas "Indicador" (PDO e Intermédios; sem PrDO).
   const head = ['id', 'intervencao', 'tipo', 'componente', 'subcomponente', 'provincia', 'distrito', 'localidade', 'latitude', 'longitude', 'lat_lng', 'estado', 'aquisicao_pct', 'implementacao_pct', 'global_pct', 'unidade_meta', 'meta', 'alcancado', 'beneficiarios_meta', 'beneficiarios_alcancados', 'mulheres', 'homens', 'jovens', 'custo_previsto_usd', 'custo_executado_usd', 'inicio', 'fim', 'estado_excepcional', 'empregos_curto_prazo', 'empregos_longo_prazo', 'empregos_total', 'empregos_mulheres', 'empregos_jovens',
-    'registo', 'nivel', 'indicador', 'ordem', 'base', 'valor_actual', 'meta_final', 'progresso_pct', 'estagio', 'perfil', 'grupo', 'pessoas'];
-  const NI = 9; // colunas de indicador
+    'registo', 'perfil', 'grupo', 'pessoas'];
+  const NI = 1; // colunas antes de perfil (só 'registo')
   const body = filtered().filter(IV.isApproved).map(r => {
     const t = T[r.type] || {}, fine = !t.sensitive && r.type !== 'cash' && r.type !== 'grants' && r.type !== 'youth';
     const sub = (IV.subsFor(r.component).find(s => s[0] === r.subcomponent) || [])[1] || '';
@@ -279,25 +279,6 @@ async function exportLooker() {
     return [r.id || '', r.name, t.label, (r.component || '').split(' — ')[0], sub, r.province, r.district, fine ? r.locality : '', hasGps ? IV.num(r.lat) : '', hasGps ? IV.num(r.lng) : '', hasGps ? IV.num(r.lat) + ',' + IV.num(r.lng) : '', IV.status(r)[1], IV.procPct(r) ?? '', IV.implPct(r), IV.globalPct(r), t.mode === 'physical' ? '%' : (t.unit || ''), t.mode === 'physical' ? 100 : r.target_qty, t.mode === 'physical' ? r.phys_pct : r.achieved_qty, r.benef_target, r.benef_reached, r.women, r.men, r.youth, r.cost_planned, r.cost_spent, r.start_date, r.end_date, r.flag === 'suspended' ? 'Suspensa' : r.flag === 'cancelled' ? 'Cancelada' : '', ...jobsCols(r, t),
       'Intervenção', ...Array(NI - 1).fill(''), '', '', ''];
   });
-  // Indicadores do Quadro de Resultados (valores APROVADOS; sem valor aprovado = em branco)
-  const indRows = [];
-  try {
-    const inds = (await ME.getIndicators()).filter(i => i.level !== 'PrDO');
-    const stageLbl = { atraso: 'Em atraso', alcancada: 'Meta alcançada', prazo: 'Dentro do prazo' };
-    for (let k = 0; k < inds.length; k++) {
-      const ind = inds[k], approved = await ME.listApprovedValues(ind.id);
-      const isNum = !ind.isTextIndicator && !ind.isYesNoIndicator, yn = !!ind.isYesNoIndicator;
-      const tgt = (ind.targets && ind.targets.length ? ind.targets[ind.targets.length - 1].value : '');
-      const cur = ME.computeCurrentValue(ind, approved).value;
-      const toNum = v => v == null || v === '' ? '' : yn ? (/^(sim|yes)$/i.test(String(v).trim()) ? 1 : 0) : (isNaN(Number(v)) ? '' : Number(v));
-      const val = approved.length ? toNum(cur) : '', meta = toNum(tgt), base = toNum(ind.baseline);
-      const pct = (val !== '' && meta !== '' && meta > 0) ? Math.min(100, Math.round(val / meta * 100)) : '';
-      const stage = ME.classifyStage(ind, approved.length ? cur : null);
-      const blank = Array(33).fill('');
-      blank[0] = ind.id; blank[3] = (ind.component || '').split(' — ')[0];
-      indRows.push([...blank, 'Indicador', ind.level, ind.name, k + 1, base, val, meta, pct, stageLbl[stage] || '', '', '', '']);
-    }
-  } catch (e) { console.error(e); alert('Não foi possível ler os indicadores: ' + e.message + '\nA exportação segue só com as intervenções.'); }
   // Perfil dos beneficiários (formato longo: uma linha por grupo; só agregados por intervenção, localização ao nível do distrito)
   const perfil = [];
   filtered().filter(IV.isApproved).forEach(r => {
@@ -310,7 +291,7 @@ async function exportLooker() {
     add('Estatuto', 'Anfitrião', n(r.st_host)); add('Estatuto', 'Deslocado', n(r.st_disp)); add('Estatuto', 'Retornado', n(r.st_ret));
     add('Deficiência', 'Com deficiência', n(r.pwd)); if (reached != null && n(r.pwd) != null) add('Deficiência', 'Sem deficiência', Math.max(0, reached - n(r.pwd)));
   });
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + [head, ...indRows, ...body, ...perfil].map(x => x.map(q).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' })); a.download = 'gors-looker.csv'; a.click();
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + [head, ...body, ...perfil].map(x => x.map(q).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' })); a.download = 'gors-looker.csv'; a.click();
 }
 function exportCsv() {
   const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
