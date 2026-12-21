@@ -49,6 +49,8 @@
   .denied { max-width:520px; margin:60px auto; text-align:center; }
   @media (max-width:700px){ .form-row,.grid3{ grid-template-columns:1fr; } }
 </style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 </head>
 <body>
 
@@ -83,6 +85,7 @@
       <div class="filters">
         <select id="f-prov"></select><select id="f-dist"></select><select id="f-status"></select>
         <button class="btn btn-secondary btn-sm" id="csv-btn">Exportar CSV</button>
+        <button class="btn btn-secondary btn-sm" id="pdf-btn" style="border-color:var(--teal); color:var(--teal-dark);">⬇ Relatório em PDF</button>
       </div>
       <div class="tabs"><button class="tab on" data-tab="plan">Planeamento participativo</button><button class="tab" data-tab="dc">Conselhos consultivos distritais</button><button class="tab" data-tab="lc">Conselhos consultivos locais</button></div>
       <div id="view"></div>
@@ -137,6 +140,7 @@ authInit(async () => {
   $('#f-status').onchange = e => { F.status = e.target.value; render(); };
   document.querySelectorAll('.tab').forEach(b => b.onclick = () => { tab = b.dataset.tab; F.status = ''; setStatusOpts(); document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === b)); $('#f-dist').style.display = tab === 'dc' ? 'none' : ''; render(); });
   $('#csv-btn').onclick = exportCsv;
+  $('#pdf-btn').onclick = exportPdf;
   try { const s = await db.collection(COL).get(); s.docs.forEach(d => recs[d.id] = d.data()); } catch (e) { console.error(e); alert('Não foi possível carregar os dados: ' + e.message); }
   render();
 });
@@ -185,6 +189,55 @@ function render() {
     const base = it.kind === 'loc' ? { kind: 'locality', code: it.l.cod, name: it.l.name, district_code: it.l.dcod, province: it.l.prov } : { kind: 'district', code: it.d.cod, name: it.d.name, province: it.d.prov };
     setStatus(sel.dataset.id, base, sel.dataset.f, sel.value);
   });
+}
+
+// Relatório em PDF do separador activo (respeita os filtros): dados gerais, totais por província e distrito e estado por localidade
+function exportPdf() {
+  if (!window.jspdf) return alert('A biblioteca de PDF não carregou. Verifique a ligação à Internet e tente de novo.');
+  const { jsPDF } = window.jspdf, doc = new jsPDF({ unit: 'pt', format: 'a4' });
+  const W = doc.internal.pageSize.getWidth(), M = 40, BR = [157, 33, 43], OR = [250, 168, 66];
+  const titles = { plan: 'Planeamento participativo por localidade', dc: 'Conselhos consultivos distritais', lc: 'Conselhos consultivos locais' };
+  const scope = [F.prov || 'Todas as províncias', tab === 'dc' ? '' : (F.dist ? distName(F.dist) : 'Todos os distritos')].filter(Boolean).join(' · ');
+  doc.setFillColor(...BR); doc.rect(0, 0, W, 62, 'F'); doc.setFillColor(...OR); doc.rect(0, 62, W, 4, 'F');
+  doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.text('Participação e conselhos consultivos', M, 28);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(10.5); doc.text(titles[tab] + ' — ' + scope, M, 46);
+  doc.setTextColor(60); doc.setFontSize(9); doc.text('Emitido em ' + new Date().toLocaleDateString('pt-PT') + (me ? ' por ' + me.name : ''), M, 84);
+  const pct = (n, t) => t ? Math.round(n / t * 100) + '%' : '—';
+  const group = (list, keyFn, labelFn, cols) => { const m = {}; list.forEach(x => (m[keyFn(x)] = m[keyFn(x)] || []).push(x)); return Object.entries(m).map(([k, ls]) => [labelFn(k, ls[0]), ls.length, ...cols(ls)]); };
+  let y = 98, head, general, byProv, byDist, detail, detailHead;
+  if (tab === 'dc') {
+    const all = IV.districts(F.prov), op = a => a.filter(d => dcOf(d) === 'operational').length;
+    general = [['Distritos', all.length], ['Conselhos operacionais', op(all)], ['Não operacionais', all.length - op(all)], ['% operacional', pct(op(all), all.length)]];
+    head = ['Província', 'Distritos', 'Operacionais', 'Não operacionais', '% operacional'];
+    byProv = group(all, d => d.prov, k => k, ls => [op(ls), ls.length - op(ls), pct(op(ls), ls.length)]);
+    detailHead = ['Província', 'Distrito', 'Estado do conselho distrital']; detail = all.filter(d => !F.status || dcOf(d) === F.status).map(d => [d.prov, d.name, CST[dcOf(d)]]);
+  } else {
+    const all = locs.filter(l => (!F.prov || l.prov === F.prov) && (!F.dist || l.dcod === F.dist));
+    const get = tab === 'plan' ? planOf : lcOf;
+    if (tab === 'plan') {
+      const c = (a, k) => a.filter(l => planOf(l) === k).length, cols = ls => [c(ls, 'not_started'), c(ls, 'initiated'), c(ls, 'completed'), pct(c(ls, 'completed'), ls.length)];
+      general = [['Localidades', all.length], ['Concluídas', c(all, 'completed')], ['Iniciadas (em curso)', c(all, 'initiated')], ['Não iniciadas', c(all, 'not_started')], ['% concluído', pct(c(all, 'completed'), all.length)]];
+      head = ['', 'Localidades', 'Não iniciado', 'Iniciado', 'Concluído', '% concluído'];
+      byProv = group(all, l => l.prov, k => k, cols); byDist = group(all, l => l.dcod, (k, l) => distName(k) + ' (' + l.prov + ')', cols);
+    } else {
+      const op = a => a.filter(l => lcOf(l) === 'operational').length, cols = ls => [op(ls), ls.length - op(ls), pct(op(ls), ls.length)];
+      general = [['Localidades', all.length], ['Conselhos operacionais', op(all)], ['Não operacionais', all.length - op(all)], ['% operacional', pct(op(all), all.length)]];
+      head = ['', 'Localidades', 'Operacionais', 'Não operacionais', '% operacional'];
+      byProv = group(all, l => l.prov, k => k, cols); byDist = group(all, l => l.dcod, (k, l) => distName(k) + ' (' + l.prov + ')', cols);
+    }
+    detailHead = ['Província', 'Distrito', 'Localidade', 'Estado']; const M2 = tab === 'plan' ? PST : CST;
+    detail = all.filter(l => !F.status || get(l) === F.status).map(l => [l.prov, distName(l.dcod), l.name, M2[get(l)]]);
+  }
+  const sec = t => { doc.setTextColor(...BR); doc.setFont('helvetica', 'bold'); doc.setFontSize(11.5); doc.text(t, M, y); y += 6; };
+  const tb = (h, rows, extra = {}) => { doc.autoTable({ startY: y, head: [h], body: rows.length ? rows : [['Sem dados.']], margin: { left: M, right: M }, styles: { fontSize: 8.5, cellPadding: 3.5 }, headStyles: { fillColor: BR, textColor: 255 }, alternateRowStyles: { fillColor: [253, 246, 238] }, ...extra }); y = doc.lastAutoTable.finalY + 18; };
+  sec('Dados gerais'); tb(['Indicador', 'Valor'], general.map(g => [g[0], String(g[1])]), { tableWidth: 300 });
+  if (byProv) { sec('Por província'); tb(head.map((h, i) => i ? h : 'Província'), byProv.map(r => r.map(String))); }
+  if (byDist) { if (y > 650) { doc.addPage(); y = 50; } sec('Por distrito'); tb(head.map((h, i) => i ? h : 'Distrito'), byDist.map(r => r.map(String))); }
+  if (y > 650) { doc.addPage(); y = 50; }
+  sec((tab === 'dc' ? 'Estado por distrito' : 'Estado por localidade') + ' (' + detail.length + ')'); tb(detailHead, detail);
+  const n = doc.internal.getNumberOfPages();
+  for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(8); doc.setTextColor(120); doc.text('ADIN · Plataforma M&E MozCommunity — página ' + i + ' de ' + n, M, doc.internal.pageSize.getHeight() - 20); }
+  doc.save('participacao-' + tab + '.pdf');
 }
 function exportCsv() {
   const its = items();
