@@ -32,6 +32,11 @@ async function exportLooker() {
     add('Género', 'Feminino', n(r.women)); add('Género', 'Masculino', n(r.men));
     add('Faixa etária', 'Jovens', n(r.youth)); if (reached != null && n(r.youth) != null) add('Faixa etária', 'Adultos', Math.max(0, reached - n(r.youth)));
     add('Estatuto', 'Anfitrião', n(r.st_host)); add('Estatuto', 'Deslocado', n(r.st_disp)); add('Estatuto', 'Retornado', n(r.st_ret));
+    // Subvenções a PME: valor (US$) concedido, total e por grupo (mulheres; jovens; pessoas com deficiência; jovens ou PcD sem contar duas vezes)
+    if (t.grants && (r.grants || []).length) {
+      const g = IV.grantStats(r), yp = (r.grants || []).filter(x => x.youth || x.pwd).reduce((a, x) => a + (IV.num(x.amount) || 0), 0), D = 'Subvenções (US$)';
+      add(D, 'Total', g.total); add(D, 'Mulheres', g.women); add(D, 'Jovens', g.youth); add(D, 'Pessoas com deficiência', g.pwd); add(D, 'Jovens ou pessoas com deficiência', yp);
+    }
     add('Deficiência', 'Com deficiência', n(r.pwd)); if (reached != null && n(r.pwd) != null) add('Deficiência', 'Sem deficiência', Math.max(0, reached - n(r.pwd)));
   });
   // Beneficiários únicos (deduplicados) por distrito: não é a soma das intervenções (uma pessoa pode ter várias).
