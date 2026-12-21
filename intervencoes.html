@@ -266,21 +266,46 @@ function jobsCols(r, t) {
   if (!any) return ['', '', '', '', ''];
   return [n('jobs_short'), n('jobs_long'), n('jobs_short') + n('jobs_long'), n('jobs_short_w') + n('jobs_long_w'), n('jobs_short_y') + n('jobs_long_y')];
 }
+// Nomes curtos dos 22 indicadores (PDO + Intermédios) para os cartões do Looker: [regex sobre o nome no GORS, nome curto]
+const LS_SHORT = [
+  [/Localidades que implementam/i, 'Localidades com planificação'],
+  [/Empregos melhores/i, 'Empregos criados'],
+  [/Pessoas beneficiadas por infra/i, 'Beneficiários de infra-estruturas'],
+  [/NRCF/i, 'Fórum Regional operacional'],
+  [/Observatórios/i, 'Observatórios provinciais'],
+  [/Conselhos Consultivos Distritais/i, 'Conselhos distritais'],
+  [/Comités\/Conselhos/i, 'Comités locais'],
+  [/aumento de confiança/i, 'Confiança na comunidade %'],
+  [/transferências monetárias — Mulheres \(CRI\)/i, 'Transferências mulheres (CRI)'],
+  [/transferências monetárias — Mulheres/i, 'Transferências mulheres'],
+  [/transferências monetárias — Jovens \(CRI\)/i, 'Transferências jovens (CRI)'],
+  [/transferências monetárias — Jovens/i, 'Transferências jovens'],
+  [/transferências monetárias \(CRI\)/i, 'Beneficiários de transferências'],
+  [/empresas de mulheres/i, 'Subvenções a mulheres %'],
+  [/jovens e pessoas com deficiência/i, 'Subvenções a jovens e PcD %'],
+  [/SICs/i, 'Jovens formados nos SIC'],
+  [/VBG — % Mulheres/i, 'Mulheres nos beneficiários VBG %'],
+  [/prevenção e resposta à VBG/i, 'Beneficiários de acções VBG'],
+  [/comunitárias resilientes/i, 'Infra-estruturas comunitárias'],
+  [/públicas reabilitadas/i, 'Infra-estruturas públicas'],
+  [/Roteiro/i, 'Roteiro climático'],
+  [/reclamações/i, 'Queixas resolvidas %']
+];
 async function exportLooker() {
   const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
   // Tabela única para o Looker: linhas "Intervenção" + linhas "Indicador" (PDO e Intermédios; sem PrDO).
   const head = ['id', 'intervencao', 'tipo', 'componente', 'subcomponente', 'provincia', 'distrito', 'localidade', 'latitude', 'longitude', 'lat_lng', 'estado', 'aquisicao_pct', 'implementacao_pct', 'global_pct', 'unidade_meta', 'meta', 'alcancado', 'beneficiarios_meta', 'beneficiarios_alcancados', 'mulheres', 'homens', 'jovens', 'custo_previsto_usd', 'custo_executado_usd', 'inicio', 'fim', 'estado_excepcional', 'empregos_curto_prazo', 'empregos_longo_prazo', 'empregos_total', 'empregos_mulheres', 'empregos_jovens',
-    'registo', 'nivel', 'indicador', 'ordem', 'base', 'valor_actual', 'meta_final', 'progresso_pct', 'estagio'];
+    'registo', 'nivel', 'indicador', 'ordem', 'base', 'valor_actual', 'meta_final', 'progresso_pct', 'estagio', ...LS_SHORT.map(x => x[1])];
   const NI = 9; // colunas de indicador
   const body = filtered().filter(IV.isApproved).map(r => {
     const t = T[r.type] || {}, fine = !t.sensitive && r.type !== 'cash' && r.type !== 'grants' && r.type !== 'youth';
     const sub = (IV.subsFor(r.component).find(s => s[0] === r.subcomponent) || [])[1] || '';
     const hasGps = t.gps && IV.num(r.lat) != null && IV.num(r.lng) != null;
     return [r.id || '', r.name, t.label, (r.component || '').split(' — ')[0], sub, r.province, r.district, fine ? r.locality : '', hasGps ? IV.num(r.lat) : '', hasGps ? IV.num(r.lng) : '', hasGps ? IV.num(r.lat) + ',' + IV.num(r.lng) : '', IV.status(r)[1], IV.procPct(r) ?? '', IV.implPct(r), IV.globalPct(r), t.mode === 'physical' ? '%' : (t.unit || ''), t.mode === 'physical' ? 100 : r.target_qty, t.mode === 'physical' ? r.phys_pct : r.achieved_qty, r.benef_target, r.benef_reached, r.women, r.men, r.youth, r.cost_planned, r.cost_spent, r.start_date, r.end_date, r.flag === 'suspended' ? 'Suspensa' : r.flag === 'cancelled' ? 'Cancelada' : '', ...jobsCols(r, t),
-      'Intervenção', ...Array(NI - 1).fill('')];
+      'Intervenção', ...Array(NI - 1).fill(''), ...LS_SHORT.map(() => '')];
   });
   // Indicadores do Quadro de Resultados (valores APROVADOS; sem valor aprovado = em branco)
-  const indRows = [];
+  const indRows = [], wide = {};
   try {
     const inds = (await ME.getIndicators()).filter(i => i.level !== 'PrDO');
     const stageLbl = { atraso: 'Em atraso', alcancada: 'Meta alcançada', prazo: 'Dentro do prazo' };
@@ -295,10 +320,13 @@ async function exportLooker() {
       const stage = ME.classifyStage(ind, approved.length ? cur : null);
       const blank = Array(33).fill('');
       blank[0] = ind.id; blank[3] = (ind.component || '').split(' — ')[0];
-      indRows.push([...blank, 'Indicador', ind.level, ind.name, k + 1, base, val, meta, pct, stageLbl[stage] || '']);
+      const hit = LS_SHORT.find(x => x[0].test(ind.name));
+      if (hit) wide[hit[1]] = val === '' ? 0 : val;
+      indRows.push([...blank, 'Indicador', ind.level, ind.name, k + 1, base, val, meta, pct, stageLbl[stage] || '', ...LS_SHORT.map(() => '')]);
     }
   } catch (e) { console.error(e); alert('Não foi possível ler os indicadores: ' + e.message + '\nA exportação segue só com as intervenções.'); }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + [head, ...indRows, ...body].map(x => x.map(q).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' })); a.download = 'gors-looker.csv'; a.click();
+  const painel = () => { const r = Array(33).fill(''); r[0] = 'painel'; return [...r, 'Painel', ...Array(NI - 1).fill(''), ...LS_SHORT.map(x => wide[x[1]] ?? 0)]; };
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + [head, painel(), ...indRows, ...body].map(x => x.map(q).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' })); a.download = 'gors-looker.csv'; a.click();
 }
 function exportCsv() {
   const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
