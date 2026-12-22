@@ -38,6 +38,12 @@ async function exportLooker() {
       add(D, 'Total', g.total); add(D, 'Mulheres', g.women); add(D, 'Jovens', g.youth); add(D, 'Pessoas com deficiência', g.pwd); add(D, 'Jovens ou pessoas com deficiência', yp);
     }
     if (r.type === 'cash') { add('Membros dos agregados', 'Pessoas (total)', n(r.hh_people)); add('Membros dos agregados', 'Feminino', n(r.hh_women)); add('Membros dos agregados', 'Masculino', n(r.hh_men)); add('Membros dos agregados', 'Jovens', n(r.hh_youth)); add('Membros dos agregados', 'Deslocados', n(r.hh_disp)); add('Membros dos agregados', 'Com deficiência', n(r.hh_pwd)); }
+    // Aquisições (só intervenções com aquisição): estado e etapas concluídas (1 = feita, 0 = por fazer)
+    if (r.proc_applies) {
+      const st = r.proc_steps || {}, pp = IV.procPct(r), A = 'Aquisição — estado', E = 'Aquisição — etapas';
+      add(A, pp >= 100 ? 'Concluída' : pp > 0 ? 'Em curso' : 'Não iniciada', 1);
+      IV.PROC_STEPS.forEach(([k, l]) => add(E, l, st[k] ? 1 : 0));
+    }
     add('Deficiência', 'Com deficiência', n(r.pwd)); if (reached != null && n(r.pwd) != null) add('Deficiência', 'Sem deficiência', Math.max(0, reached - n(r.pwd)));
   });
   // Beneficiários únicos (deduplicados) por distrito: não é a soma das intervenções (uma pessoa pode ter várias).
