@@ -45,6 +45,7 @@ const IV = (() => {
     { pre: 'bx', title: 'Beneficiários', map: { total: 'benef_reached', women: 'women', men: 'men', youth: 'youth', pwd: 'pwd' } },
     { pre: 'wk', title: 'Trabalhadores das empresas', map: { total: 'wk_total', women: 'wk_women', men: 'wk_men', youth: 'wk_youth', pwd: 'wk_pwd' } },
     { pre: 'jobs_short', title: 'Empregos de curto prazo', map: { total: 'jobs_short', women: 'jobs_short_w', men: 'jobs_short_m', youth: 'jobs_short_y', pwd: 'jobs_short_p' } },
+    { pre: 'ut', title: 'Utentes / residentes (estimativa; sem deficiência)', nopwd: true, map: { total: 'benef_users' } },
     { pre: 'jobs_long', title: 'Empregos de médio/longo prazo', map: { total: 'jobs_long', women: 'jobs_long_w', men: 'jobs_long_m', youth: 'jobs_long_y', pwd: 'jobs_long_p' } }];
   const matrixKeysOf = pre => MATRIX_CELLS.flatMap(([c]) => [pre + '_' + c, pre + '_' + c + '_p']);
   const MATRIX_KEYS = MATRIX_BLOCKS.flatMap(b => matrixKeysOf(b.pre));

@@ -38,6 +38,8 @@ async function exportLooker() {
     const cross = (dim, getCell) => IV.MATRIX_CELLS.forEach(([c]) => { const tot = getCell(c, ''), pd = getCell(c, '_p'); if (tot == null && pd == null) return; const sx = c[0] === 'w' ? 'Mulheres' : 'Homens', id = c[1] === 'y' ? 'Jovens (15–24)' : '25+', T0 = tot || 0, P0 = Math.min(pd || 0, T0); add(dim, sx + ' · ' + id + ' · Com deficiência', P0, [sx, id, 'Com deficiência']); add(dim, sx + ' · ' + id + ' · Sem deficiência', T0 - P0, [sx, id, 'Sem deficiência']); });
     const mxOn = pre => IV.matrixSums(r, pre) != null;
     if (mxOn('bx')) cross('Cruzamento — ' + (t.forum ? 'Participantes' : 'Beneficiários'), (c, q) => n(r['bx_' + c + q]));
+    // Utentes / residentes das infra-estruturas (só concluídas, como o indicador de utentes): género e idade estimados; deficiência não se estima
+    if (t.works && IV.status(r)[0] === 'done' && mxOn('ut')) IV.MATRIX_CELLS.forEach(([c]) => { const v = n(r['ut_' + c]); if (v != null) add('Cruzamento — Utentes', (c[0] === 'w' ? 'Mulheres' : 'Homens') + ' · ' + (c[1] === 'y' ? 'Jovens (15–24)' : '25+'), v, [c[0] === 'w' ? 'Mulheres' : 'Homens', c[1] === 'y' ? 'Jovens (15–24)' : '25+', 'Sem informação']); });
     if (t.grants && mxOn('wk')) cross('Cruzamento — Trabalhadores', (c, q) => n(r['wk_' + c + q]));
     if (t.jobs && (mxOn('jobs_short') || mxOn('jobs_long'))) cross('Cruzamento — Empregos', (c, q) => { const a = n(r['jobs_short_' + c + q]), b2 = n(r['jobs_long_' + c + q]); return a == null && b2 == null ? null : (a || 0) + (b2 || 0); });
     if (t.forum) return;
