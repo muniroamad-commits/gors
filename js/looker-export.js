@@ -25,10 +25,16 @@ async function exportLooker() {
   // Perfil dos beneficiários (formato longo: uma linha por grupo; só agregados por intervenção, localização ao nível do distrito)
   const perfil = [];
   all.forEach(r => {
-    const t = T[r.type] || {}; if (t.forum) return;
+    const t = T[r.type] || {};
     const sub = (IV.subsFor(r.component).find(x => x[0] === r.subcomponent) || [])[1] || '';
     const reached = IV.num(r.benef_reached), n = v => IV.num(v);
     const add = (dim, g, v) => { if (v != null && v >= 0) { const b = Array(34).fill(''); b[0] = r.id || ''; b[1] = r.name; b[2] = t.label; b[3] = (r.component || '').split(' — ')[0]; b[4] = sub; b[5] = r.province; b[6] = r.district; b[11] = IV.status(r)[1]; perfil.push([...b, 'Perfil', ...Array(NI - 1).fill(''), dim, g, v]); } };
+    // Perfil por intervenção em dimensões próprias (não somam ao total de beneficiários): participantes, trabalhadores e empregos
+    const dimsOf = (pre, tot, w, m, y, d) => { if (tot == null) return; if (w != null) add(pre + ' — Género', 'Feminino', w); if (m != null) add(pre + ' — Género', 'Masculino', m); if (y != null) { add(pre + ' — Faixa etária', 'Jovens (15–24)', y); add(pre + ' — Faixa etária', '25+', Math.max(0, tot - y)); } if (d != null) { add(pre + ' — Deficiência', 'Com deficiência', d); add(pre + ' — Deficiência', 'Sem deficiência', Math.max(0, tot - d)); } };
+    if (t.forum) dimsOf('Participantes', reached, n(r.women), n(r.men), n(r.youth), n(r.pwd));
+    if (t.grants) dimsOf('Trabalhadores', n(r.wk_total), n(r.wk_women), n(r.wk_men), n(r.wk_youth), n(r.wk_pwd));
+    if (t.jobs) { const J = k => (n(r['jobs_short' + k]) == null && n(r['jobs_long' + k]) == null) ? null : (n(r['jobs_short' + k]) || 0) + (n(r['jobs_long' + k]) || 0); dimsOf('Empregos', J(''), J('_w'), J('_m'), J('_y'), J('_p')); }
+    if (t.forum) return;
     add('Género', 'Feminino', n(r.women)); add('Género', 'Masculino', n(r.men));
     add('Faixa etária', 'Jovens', n(r.youth)); if (reached != null && n(r.youth) != null) add('Faixa etária', 'Adultos', Math.max(0, reached - n(r.youth)));
     add('Estatuto', 'Anfitrião', n(r.st_host)); add('Estatuto', 'Deslocado', n(r.st_disp)); add('Estatuto', 'Retornado', n(r.st_ret));
