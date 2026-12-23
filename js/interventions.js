@@ -38,6 +38,32 @@ const IV = (() => {
   const JOB_KEYS = [['jobs_short', 'Curto prazo — total'], ['jobs_short_w', 'Curto prazo — mulheres'], ['jobs_short_m', 'Curto prazo — homens'], ['jobs_short_y', 'Curto prazo — jovens (15–24)'], ['jobs_long', 'Médio/longo prazo — total'], ['jobs_long_w', 'Médio/longo prazo — mulheres'], ['jobs_long_m', 'Médio/longo prazo — homens'], ['jobs_long_y', 'Médio/longo prazo — jovens (15–24)'], ['jobs_short_p', 'Curto prazo — com deficiência'], ['jobs_long_p', 'Médio/longo prazo — com deficiência']];
   // Trabalhadores das empresas financiadas (totais por ronda de subvenções, sem dados pessoais; 25+ = total − jovens)
   const WORKER_KEYS = [['wk_total', 'Trabalhadores — total'], ['wk_women', 'Trabalhadores — mulheres'], ['wk_men', 'Trabalhadores — homens'], ['wk_youth', 'Trabalhadores — jovens (15–24)'], ['wk_pwd', 'Trabalhadores — com deficiência']];
+  // Registo cruzado género × idade × deficiência (totais, sem dados pessoais): 4 células (mulheres/homens × jovens 15–24 / 25+)
+  // e, de cada uma, "dos quais com deficiência". Os totais por género, idade e deficiência (women, men, youth, pwd, wk_*, jobs_*) derivam-se da matriz.
+  const MATRIX_CELLS = [['wy', 'Mulheres jovens (15–24)'], ['wa', 'Mulheres 25+'], ['my', 'Homens jovens (15–24)'], ['ma', 'Homens 25+']];
+  const MATRIX_BLOCKS = [
+    { pre: 'bx', title: 'Beneficiários', map: { total: 'benef_reached', women: 'women', men: 'men', youth: 'youth', pwd: 'pwd' } },
+    { pre: 'wk', title: 'Trabalhadores das empresas', map: { total: 'wk_total', women: 'wk_women', men: 'wk_men', youth: 'wk_youth', pwd: 'wk_pwd' } },
+    { pre: 'jobs_short', title: 'Empregos de curto prazo', map: { total: 'jobs_short', women: 'jobs_short_w', men: 'jobs_short_m', youth: 'jobs_short_y', pwd: 'jobs_short_p' } },
+    { pre: 'jobs_long', title: 'Empregos de médio/longo prazo', map: { total: 'jobs_long', women: 'jobs_long_w', men: 'jobs_long_m', youth: 'jobs_long_y', pwd: 'jobs_long_p' } }];
+  const matrixKeysOf = pre => MATRIX_CELLS.flatMap(([c]) => [pre + '_' + c, pre + '_' + c + '_p']);
+  const MATRIX_KEYS = MATRIX_BLOCKS.flatMap(b => matrixKeysOf(b.pre));
+  // soma da matriz de um bloco (null se nenhuma célula preenchida)
+  function matrixSums(o, pre) {
+    const ks = matrixKeysOf(pre); if (!ks.some(k => num(o[k]) != null)) return null;
+    const g = c => num(o[pre + '_' + c]) || 0, p = c => num(o[pre + '_' + c + '_p']) || 0;
+    return { women: g('wy') + g('wa'), men: g('my') + g('ma'), youth: g('wy') + g('my'), pwd: p('wy') + p('wa') + p('my') + p('ma'), total: g('wy') + g('wa') + g('my') + g('ma') };
+  }
+  // verifica coerência (com deficiência ≤ célula) e devolve mensagem de erro ou ''
+  function matrixError(o, pre, title) {
+    for (const [c, l] of MATRIX_CELLS) if ((num(o[pre + '_' + c + '_p']) || 0) > (num(o[pre + '_' + c]) || 0)) return title + ': "com deficiência" não pode exceder o total da célula "' + l + '".';
+    return '';
+  }
+  // grava nos campos de totais os valores derivados da matriz (se preenchida); no cash o total vem da quantidade alcançada
+  function applyMatrix(o, type) {
+    MATRIX_BLOCKS.forEach(b => { const m = matrixSums(o, b.pre); if (!m) return; Object.entries(b.map).forEach(([f, k]) => { if (f === 'total' && b.pre === 'bx' && type === 'cash') return; o[k] = m[f]; }); });
+    return o;
+  }
   // Fonte dos empregos segundo o PAD (Quadro de Resultados, indicador "Empregos melhores e mais bem remunerados"):
   // curto prazo = construção/reabilitação de infra-estruturas; médio/longo prazo = transferências monetárias,
   // subvenções a empresas, qualificação de jovens nos SIC e operação de longo prazo dos sub-projectos comunitários.
@@ -122,7 +148,7 @@ const IV = (() => {
   // é o responsável nem o Administrador geral só pode PROPOR alterações: ficam
   // em "pending" até o responsável aprovar ou rejeitar.
   const FIELDS = ['type', 'name', 'description', 'component', 'subcomponent', 'forum_stage', 'partner', 'flag', 'province', 'district_code', 'district', 'locality_code', 'locality', 'site', 'lat', 'lng', 'proc_applies', 'proc_steps', 'phys_pct', 'target_qty', 'achieved_qty', 'qty_unit', 'benef_target', 'benef_reached', 'benef_users', 'women', 'men', 'youth', 'st_host', 'st_disp', 'st_ret', 'pwd', 'hh_people', 'hh_women', 'hh_men', 'hh_youth', 'hh_disp', 'hh_pwd', 'cost_planned', 'cost_spent', 'start_date', 'end_date', 'evidence',
-    'works_kind', 'op_stage', 'grants', ...WORKER_KEYS.map(k => k[0]), 'sic_training', 'sic_mentoring', 'sic_placement', 'sic_business', ...JOB_KEYS.map(k => k[0])];
+    'works_kind', 'op_stage', 'grants', ...WORKER_KEYS.map(k => k[0]), 'sic_training', 'sic_mentoring', 'sic_placement', 'sic_business', ...JOB_KEYS.map(k => k[0]), ...MATRIX_KEYS];
   const pick = o => FIELDS.reduce((a, k) => { a[k] = o[k] === undefined ? null : o[k]; return a; }, {});
   const isApproved = r => r.approved_once !== false;
   const isApprover = (r, me) => !!me && (me.role === 'admin' || (!!r && r.responsible_uid === me.uid));
@@ -140,6 +166,7 @@ const IV = (() => {
     ['works_kind', 'Tipo de obra', v => ({ rehab: 'Reabilitação', new: 'Nova (estabelecida / construída)' }[v] || v)], ['op_stage', 'Fase do sub-projecto', v => OP_STAGE[v] || v],
     ['grants', 'Subvenções registadas', v => { const s = grantStats({ grants: v }); return v && v.length ? `${s.n} subvenções, US$ ${s.total.toLocaleString('pt-PT')}` : ''; }],
     ...SIC_KEYS.map(([k, l]) => [k, l]), ...JOB_KEYS.map(([k, l]) => [k, 'Empregos — ' + l]),
+    ...MATRIX_BLOCKS.flatMap(b => MATRIX_CELLS.flatMap(([c, l]) => [[b.pre + '_' + c, b.title + ' — ' + l], [b.pre + '_' + c + '_p', b.title + ' — ' + l + ', com deficiência']])),
     ['proc_steps', 'Etapas de aquisição concluídas', v => PROC_STEPS.filter(([k]) => v && v[k]).map(x => x[1]).join(', ') || 'nenhuma'], ['forum_stage', 'Estado de operacionalização', v => FORUM_STAGE[v] || '—'], ['phys_pct', 'Progresso físico (%)'], ['target_qty', 'Meta'], ['achieved_qty', 'Alcançado'], ['benef_target', 'Beneficiários — meta'], ['benef_reached', 'Beneficiários — alcançados'], ['benef_users', 'Utentes/residentes da infra-estrutura concluída'], ['women', 'Mulheres'], ['men', 'Homens'], ['youth', 'Jovens (15–24)'], ['st_host', 'Anfitriões'], ['st_disp', 'Deslocados'], ['st_ret', 'Retornados'], ['pwd', 'Com deficiência'], ['hh_people', 'Agregados — pessoas (total)'], ['hh_women', 'Agregados — mulheres'], ['hh_men', 'Agregados — homens'], ['hh_youth', 'Agregados — jovens'], ['hh_disp', 'Agregados — deslocados'], ['hh_pwd', 'Agregados — com deficiência'], ...WORKER_KEYS, ['cost_planned', 'Custo previsto'], ['cost_spent', 'Custo executado'], ['start_date', 'Início'], ['end_date', 'Fim previsto'], ['evidence', 'Evidências (ficheiros)', v => (v || []).length]];
   function diff(oldR, p) {
     const out = [];
@@ -208,5 +235,5 @@ const IV = (() => {
 
   // Quadro de resultados: média de utentes por infra-estrutura concluída (222 000 ≈ 10 distritos × 22 000; 560 000 = 80 × 7 000)
   const UTENTES_REF = { infra: 22000, subproject: 7000 };
-  return { UTENTES_REF, TYPES, COMPONENTS, SUBS, compOf, subsFor, subOfType, PROC_STEPS, W_PROC, W_IMPL, num, procPct, implPct, globalPct, status, WORKS_KIND, OP_STAGE, FORUM_STAGE, SIC_KEYS, JOB_KEYS, WORKER_KEYS, JOB_SRC, unitOf, grantStats, normalize, sumKey, list, newId, save, approve, reject, remove, diff, formSource, isApprover, isApproved, pick, uploadFiles, districts, localities, provinces, MAX_FILE };
+  return { UTENTES_REF, TYPES, COMPONENTS, SUBS, compOf, subsFor, subOfType, PROC_STEPS, W_PROC, W_IMPL, num, procPct, implPct, globalPct, status, WORKS_KIND, OP_STAGE, FORUM_STAGE, SIC_KEYS, JOB_KEYS, WORKER_KEYS, MATRIX_CELLS, MATRIX_BLOCKS, MATRIX_KEYS, matrixKeysOf, matrixSums, matrixError, applyMatrix, JOB_SRC, unitOf, grantStats, normalize, sumKey, list, newId, save, approve, reject, remove, diff, formSource, isApprover, isApproved, pick, uploadFiles, districts, localities, provinces, MAX_FILE };
 })();
